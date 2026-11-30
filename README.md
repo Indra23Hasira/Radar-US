@@ -14,8 +14,13 @@ scripts/lib/scoring.js          fungsi scoring bersama (trend/VIX) dipakai scan.
 scripts/lib/yahoo.js            helper ambil & olah data harga+volume dari Yahoo Finance
 scripts/lib/sp500.js            daftar universe S&P 500 (ticker, sector, sub-industry, CIK)
 scripts/lib/secEdgar.js         ambil & parse Form 4 (insider buy/sell) dari SEC EDGAR
+scripts/lib/earnings.js         earnings surprise + revisi analis (Yahoo quoteSummary, pakai cookie+crumb)
+scripts/lib/composite.js        formula composite score (v1/v2) - dipakai bareng scan harian & uji historis
+scripts/backtest.js             backtest mingguan dari hasil scan yang tersimpan (/backtest/latest)
+scripts/historyTest.js          uji historis ~4 tahun untuk komponen berbasis harga (/backtest/history)
 scripts/package.json            dependency (firebase-admin)
 .github/workflows/scan.yml       jadwal otomatis (Senin-Jumat, abis market tutup)
+.github/workflows/backtest.yml   tiap Minggu: backtest.js lalu historyTest.js
 manifest.json                    PWA manifest
 ```
 
@@ -77,13 +82,19 @@ compositeScore = 15% market regime + 25% sector rotation + 15% industry (sub-ind
 stock signal    = 25% RS 5 hari + 10% RS 1 bulan + 20% volume + 25% insider + 20% earnings/revisi analis
 ```
 
+Semua formula ada di `scripts/lib/composite.js`. **Formula v2 (mulai Des 2026)**, dari backtest live Agu–Nov 2026 + uji historis 4 tahun:
+- **Earnings/revisi dinetralkan** (dianggap 50 untuk semua saham). Live terbalik tajam tapi baru 1 musim laporan; gak bisa diuji historis. Skor aslinya tetap disimpan di `components.earnings` dan terus diuji backtest mingguan, jadi bisa dihidupkan lagi kalau musim laporan berikutnya mendukung.
+- **Below MA50 kena penalti ×0.7**, praktis keluar dari top 20. Di top 20 live selalu kelompok paling jelek; di uji historis netral sampai sedikit negatif.
+- **Volume tetap dipakai.** Sempat terbalik di live 3 bulan, tapi di 200 periode historis justru sedikit membantu; menetralkannya bikin top 20 lebih jelek.
+- Tiap saham di `/stockScores` sekarang punya field `formula: 2`.
+
 **Fase entry** (biar radar condong ke "deteksi awal", bukan "udah telat"):
 - **Early** - harga ≤5% di atas MA50 (baru breakout) DAN momentum 5 hari >1% (bukan sekadar positif dikit). Ini prioritas utama.
 - **Building** - masih dalam tren wajar, belum ekstrem. Tetep valid buat entry.
-- **Extended** - RS 1 bulan >40% ATAU udah >20% di atas MA50. Composite score-nya kena penalti (×0.85) biar gak nyuruh chasing saham yang udah lari jauh.
-- **Below MA50** - belum ada momentum bullish.
+- **Extended** - RS 1 bulan >40% ATAU udah >20% di atas MA50. Composite score-nya kena penalti (×0.85) biar gak nyuruh chasing saham yang udah lari jauh. (Catatan: di uji historis kelompok ini justru paling bagus, tapi kemungkinan besar karena bias universe - lihat bagian Uji historis. Penalti belum diubah.)
+- **Below MA50** - belum ada momentum bullish. Sejak formula v2 kena penalti ×0.7.
 
-Urutan tabel di dashboard **murni by composite score** (persis kayak sebelum ada konsep fase) - fase cuma label informasi yang nempel di tiap saham, gak ngaruh ke saham mana yang kepilih atau urutannya. Ini yang paling stabil: saham yang muncul tetep yang emang lolos kriteria kualitas, dan lo bisa lihat sekilas dari badge-nya mana yang baru mulai gerak (Early) vs yang udah lama tren (Building) vs yang udah kejauhan (Extended) - tanpa itu ngubah-ubah saham mana yang ditampilin.
+Urutan tabel di dashboard **murni by composite score** (sejak v2, Below MA50 jadi pengecualian karena kena penalti) (persis kayak sebelum ada konsep fase) - fase cuma label informasi yang nempel di tiap saham, gak ngaruh ke saham mana yang kepilih atau urutannya. Ini yang paling stabil: saham yang muncul tetep yang emang lolos kriteria kualitas, dan lo bisa lihat sekilas dari badge-nya mana yang baru mulai gerak (Early) vs yang udah lama tren (Building) vs yang udah kejauhan (Extended) - tanpa itu ngubah-ubah saham mana yang ditampilin.
 
 ## Status
 
@@ -101,6 +112,7 @@ Urutan tabel di dashboard **murni by composite score** (persis kayak sebelum ada
 - [x] Watchlist & episode tracking di UI (klik "+" di stock ranking, isi entry zone/catatan, status watching/entered/closed)
 - [x] Historical tracking (badge trend score vs 3 scan sebelumnya, di /meta/scanDates)
 - [x] Backtest v2 (entry open H+1, hold 5/10/20 hari, pembanding SPY + rata-rata 500 saham, uji komponen per kuintil, jalan mingguan)
+- [x] Uji historis ~4 tahun untuk komponen berbasis harga + formula v2
 - [ ] Notifikasi harian (belum - kandidat: Telegram bot, paling gampang setup-nya)
 
 ## Backtest (v2)
@@ -145,3 +157,19 @@ Backtest v2 nunjukin 100% saham kebaca "tidak ada" insider DAN "tidak ada data" 
 Tiap scan sekarang nge-log jumlah saham yang punya data insider & earnings (cek di log GitHub Actions step "Run stock-level scan"). Kalau earnings `0 berhasil`, berarti cara crumb-nya diblokir lagi.
 
 `stockScan.js` juga nyimpen field `components` (skor 0-100 per lapisan: market, sector, industry, rs5d, rs1m, volume, insider, earnings) di tiap saham. Dengan ini backtest bisa nguji lapisan sektor, industri, dan earnings, bukan cuma komponen yang bisa diturunin dari teks. Lapisan yang datanya baru ada di scan terbaru otomatis punya periode lebih sedikit; dashboard nampilin jumlah periodenya, dan label searah/terbalik baru muncul setelah ≥4 periode.
+
+## Uji historis (Des 2026)
+
+`scripts/historyTest.js` jalan tiap Minggu setelah `backtest.js`. Dia ngambil histori harga 5 tahun semua saham S&P 500 + SPY + 11 ETF sektor, lalu tiap 5/10/20 hari trading (gak tumpang tindih) sejak ~Des 2022 ngitung ulang semua komponen berbasis harga, pakai kode formula yang sama persis dengan scan harian (`lib/composite.js`):
+
+- komponen yang ada di skor: sektor, industri, RS 5 hari, RS 1 bulan, volume, plus composite v1 dan v2
+- kandidat baru untuk swing mingguan–bulanan: RS 3 & 6 bulan, momentum 12-1 bulan, jarak ke high 52 minggu, jarak ke MA50 & MA200
+- top 20 composite v1 vs v2 dibanding rata-rata saham & SPY, per tahun
+
+Tiap komponen dilaporkan dengan rata-rata (Q5−Q1) per periode, % periode Q5 menang, **t-stat** (|t| ≥ 2 = cukup kuat untuk dipercaya), dan hasil per tahun. Hasil di `/backtest/history`, tampil di panel "Uji historis".
+
+**Gak ikut diuji:** insider & earnings (gak ada data historis gratis), keduanya dianggap netral 50 di sini dan tetap diuji backtest mingguan.
+
+**Bias yang perlu diingat:** universe = daftar S&P 500 saat ini. Saham yang dulu naik kencang lalu masuk index (dan saham yang jatuh lalu dikeluarkan) bikin kelompok "momentum kuat" / "Extended" kelihatan lebih bagus dari aslinya. Perbandingan antar kelompok di tanggal yang sama tetap jauh lebih bisa dipercaya dibanding return absolutnya.
+
+**Hasil run pertama (30 Nov 2026, 200 periode mingguan Des 2022 – Nov 2026):** gak ada satu pun komponen berbasis harga yang mencapai |t| ≥ 2 di horizon mana pun. Composite (tanpa insider/earnings) praktis gak memprediksi apa-apa (Q5−Q1 ≈ 0). Top 20 v1 cuma +0.19% per 5 hari di atas rata-rata saham (t 1.4), dan −0.99% per 20 hari (t −1.6). Formula v2 setara v1 secara historis.

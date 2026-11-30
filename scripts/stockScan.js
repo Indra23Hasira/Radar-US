@@ -3,6 +3,7 @@ import { fetchDaily, sma, lastClose, pctReturn, clamp } from "./lib/yahoo.js";
 import { fetchSp500 } from "./lib/sp500.js";
 import { getInsiderSignal } from "./lib/secEdgar.js";
 import { getEarningsSignal, getEarningsStats } from "./lib/earnings.js";
+import { FORMULA_VERSION, volumeScore, rankToScore, entryPhase, computeComposite } from "./lib/composite.js";
 
 // ---------- Firebase Admin init ----------
 if (!admin.apps.length) {
@@ -30,15 +31,6 @@ async function mapWithConcurrency(items, worker, concurrency, delayMs) {
   return results;
 }
 
-function volumeScore(ratio) {
-  if (ratio == null) return 50;
-  if (ratio >= 2) return 100;
-  if (ratio >= 1.5) return 80;
-  if (ratio >= 1) return 60;
-  if (ratio >= 0.7) return 45;
-  return 30;
-}
-
 // Klasifikasi akselerasi - RS 5 hari (per hari) dibanding RS 1 bulan (per hari).
 // Biar kelihatan mana yang lagi "gaspol" (fresh momentum) vs "udah capek" (momentum bulan lalu, minggu ini melambat)
 // tanpa perlu itung manual. Ini cuma label info, TIDAK masuk ke composite score.
@@ -58,20 +50,7 @@ function momentumLabel(rs5d, rs1m) {
   if (ratio >= 0.3) return "Melambat";
   return "Melambat tajam";
 }
-function rankToScore(rank, total) {
-  if (total <= 1) return 100;
-  return Math.round(100 - ((rank - 1) * 100) / (total - 1));
-}
-
-// Klasifikasi fase - ini yang bikin radar condong ke "deteksi awal" bukan "udah telat"
-function entryPhase(s) {
-  if (s.pctAboveMa50 == null) return "n/a";
-  if (s.pctAboveMa50 < 0) return "belowMa50";
-  if (s.rs1m > 40 || s.pctAboveMa50 > 20) return "extended";
-  // syarat "early" diperketat: bener2 deket MA50 (baru breakout) DAN momentum 5 hari nyata (bukan sekadar positif dikit)
-  if (s.pctAboveMa50 <= 5 && (s.rs5d ?? 0) > 1) return "early";
-  return "building";
-}
+// volumeScore, rankToScore, entryPhase & formula composite ada di lib/composite.js (dipakai bareng uji historis)
 
 async function main() {
   const date = new Date().toISOString().slice(0, 10);
@@ -196,23 +175,20 @@ async function main() {
   const finalStocks = withEarnings.filter(Boolean).map(s => {
     const sectorScore = sectorScoreByEtf[s.etf] ?? 50;
     const volScore = volumeScore(s.volRatio);
-    // stock signal sekarang 4 komponen: RS 5-hari (momentum baru), RS 1-bulan (konfirmasi),
-    // volume, insider (leading), earnings/revisi analis (leading juga - EPS beat & revisi naik
-    // biasanya duluan sebelum harga nyusul).
-    const stockScore = Math.round(
-      (s.rs5dScoreInSector ?? 50) * 0.25 +
-      (s.rs1mScoreInSector ?? 50) * 0.10 +
-      volScore * 0.20 +
-      s.insiderScore * 0.25 +
-      s.earningsScore * 0.20
-    );
-    let compositeScore = clamp(Math.round(
-      marketScore * 0.15 + sectorScore * 0.25 + (s.industryScore ?? 50) * 0.15 + stockScore * 0.45
-    ));
-
     const phase = entryPhase(s);
-    // saham yang udah "extended" (naik >40% sebulan / >20% di atas MA50) didorong turun - biar gak nyuruh chasing
-    if (phase === "extended") compositeScore = Math.round(compositeScore * 0.85);
+    // formula v2 (lib/composite.js): earnings dinetralkan, Below MA50 kena penalti.
+    // Skor asli tiap komponen tetap disimpan di `components` biar terus bisa diuji backtest.
+    const compositeScore = computeComposite({
+      marketScore,
+      sectorScore,
+      industryScore: s.industryScore,
+      rs5dScore: s.rs5dScoreInSector,
+      rs1mScore: s.rs1mScoreInSector,
+      volScore,
+      insiderScore: s.insiderScore,
+      earningsScore: s.earningsScore,
+      phase
+    });
 
     return {
       ticker: s.ticker,
@@ -238,6 +214,7 @@ async function main() {
         insider: s.insiderScore,
         earnings: s.earningsScore
       },
+      formula: FORMULA_VERSION,
       compositeScore
     };
   });
@@ -263,6 +240,7 @@ async function main() {
         insider: s.insider,
         earnings: s.earnings,
         components: s.components,
+        formula: s.formula,
         compositeScore: s.compositeScore
       });
     });

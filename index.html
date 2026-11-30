@@ -294,6 +294,7 @@ a.stock-row-ticker:hover { color: var(--accent); text-decoration: underline; }
 .bt-factor { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .bt-factor-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
 .bt-factor-spread { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+.bt-hist-line { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
 .bt-factor-n { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-left: 4px; }
 .bt-q-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .bt-q { background: var(--panel-alt); border: 1px solid var(--border); border-radius: 6px; padding: 5px 4px; text-align: center; }
@@ -450,7 +451,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 11px; font-fam
   <section class="panel">
     <div class="panel-head">
       <span class="panel-title">Stock ranking</span>
-      <span class="panel-weight">composite score</span>
+      <span class="panel-weight">composite score · formula v2</span>
     </div>
     <div class="stock-list" id="stockList">
       <div class="empty-row">menunggu data scan pertama</div>
@@ -465,6 +466,17 @@ footer { text-align: center; color: var(--text-muted); font-size: 11px; font-fam
     </div>
     <div id="backtestBody">
       <div class="watchlist-empty">belum ada hasil backtest - jalan tiap Minggu otomatis, atau trigger manual</div>
+    </div>
+  </section>
+
+  <!-- UJI HISTORIS -->
+  <section class="panel">
+    <div class="panel-head">
+      <span class="panel-title">Uji historis</span>
+      <span class="panel-weight" id="historyMeta">belum ada data</span>
+    </div>
+    <div id="historyBody">
+      <div class="watchlist-empty">belum ada hasil uji historis - jalan bareng workflow Backtest tiap Minggu, atau trigger manual</div>
     </div>
   </section>
 
@@ -910,6 +922,112 @@ function renderUniverseSection(u, universeSize) {
     ${catRows("Earnings / revisi analis", u.earnings, ["ada data", "tidak ada data"])}`;
 }
 
+// ---------- Uji historis (lapisan berbasis harga, ~4 tahun) ----------
+let historyData = null;
+let historyHorizon = null;
+
+const HISTORY_FACTOR_LABEL = {
+  compositeV1: "Composite formula lama (v1)",
+  compositeV2: "Composite formula sekarang (v2)",
+  sector: "Skor sektor",
+  industry: "Skor industri",
+  rs5d: "RS 5 hari",
+  rs1m: "RS 1 bulan",
+  rs3m: "RS 3 bulan",
+  rs6m: "RS 6 bulan",
+  mom12_1: "Momentum 12-1 bulan",
+  distHigh52: "Dekat high 52 minggu",
+  distMa50: "Jarak di atas MA50",
+  distMa200: "Jarak di atas MA200",
+  volume: "Volume vs rata-rata"
+};
+
+function tVerdict(t) {
+  if (t == null) return "";
+  if (t >= 2) return "signifikan searah";
+  if (t <= -2) return "signifikan terbalik";
+  return "belum signifikan";
+}
+
+function yearsLine(list, key) {
+  return (list || []).map(y => `${y.year} <span class="${pctClass(y[key])}">${fmtPct(y[key])}</span>`).join(" · ");
+}
+
+function renderHistoryPanel(data) {
+  historyData = data;
+  const bodyEl = document.getElementById("historyBody");
+  const metaEl = document.getElementById("historyMeta");
+  if (!data || !data.results) {
+    metaEl.textContent = "belum ada data";
+    bodyEl.innerHTML = `<div class="watchlist-empty">belum ada hasil uji historis - jalan bareng workflow Backtest tiap Minggu, atau trigger manual</div>`;
+    return;
+  }
+
+  const horizons = (data.horizons || [5, 10, 20]).map(String);
+  if (!historyHorizon || !horizons.includes(historyHorizon)) historyHorizon = horizons[0];
+  const r = data.results[historyHorizon] || {};
+  metaEl.textContent = `${r.from ?? "?"} s/d ${r.to ?? "?"} · ${data.universeSize ?? "-"} saham`;
+
+  const tabs = horizons.map(h => `<button class="bt-tab${h === historyHorizon ? " active" : ""}" data-hh="${h}">Hold ${h} hari</button>`).join("");
+
+  const topRow = (label, x) => !x ? "" : `
+    <div class="bt-factor">
+      <div class="bt-factor-head">
+        <span>${label}</span>
+        <span class="bt-factor-spread">vs saham <span class="${pctClass(x.edgeUniverse)}">${fmtPct(x.edgeUniverse)}</span> · vs SPY <span class="${pctClass(x.edgeSpy)}">${fmtPct(x.edgeSpy)}</span></span>
+      </div>
+      <div class="bt-hist-line">menang di ${x.hitRate}% periode · t ${x.tStat ?? "-"} (${tVerdict(x.tStat)}) · win per saham ${x.winRate}%</div>
+      <div class="bt-hist-line">per tahun: ${yearsLine(x.byYear, "edge")}</div>
+    </div>`;
+
+  const factorRows = Object.keys(HISTORY_FACTOR_LABEL).filter(f => r.factors?.[f]).map(f => {
+    const x = r.factors[f];
+    return `
+      <div class="bt-factor">
+        <div class="bt-factor-head">
+          <span>${HISTORY_FACTOR_LABEL[f]}</span>
+          <span class="bt-factor-spread">Q5−Q1 <span class="${pctClass(x.spread)}">${fmtPct(x.spread)}</span> · ${tVerdict(x.tStat)}</span>
+        </div>
+        <div class="bt-hist-line">Q5 menang di ${x.hitRate}% periode · t ${x.tStat ?? "-"}</div>
+        <div class="bt-hist-line">per tahun: ${yearsLine(x.byYear, "spread")}</div>
+      </div>`;
+  }).join("");
+
+  const phaseRows = PHASE_ORDER.filter(p => r.byPhase?.[p] && p !== "n/a").map(p => `
+    <div class="backtest-phase-row">
+      <span>${BT_PHASE_LABEL[p]}</span>
+      <div class="backtest-phase-stats">
+        <span>n=${r.byPhase[p].count}</span>
+        <span class="${pctClass(r.byPhase[p].avgExcess)}">${fmtPct(r.byPhase[p].avgExcess)}</span>
+      </div>
+    </div>`).join("");
+
+  bodyEl.innerHTML = `
+    <div class="bt-tabs">${tabs}</div>
+    <div class="bt-hint">
+      Semua komponen berbasis harga dihitung ulang tiap ${historyHorizon} hari trading sejak ${r.from ?? "?"}
+      (${r.periods ?? 0} periode, gak tumpang tindih), pakai formula yang sama persis dengan scan harian.
+      Insider &amp; earnings gak ikut (gak ada data historisnya, dianggap netral). Angka = return di atas/bawah
+      rata-rata semua saham. t di atas 2 (atau di bawah −2) berarti polanya cukup kuat untuk dipercaya;
+      di bawah itu masih bisa kebetulan.
+      <span class="bt-warn">Universe = daftar S&amp;P 500 saat ini, jadi saham yang dulu naik kencang lalu masuk index ikut terhitung. Hasil kelompok "momentum kuat" cenderung kelihatan lebih bagus dari aslinya.</span>
+    </div>
+    <div class="backtest-section-label">Top ${data.topN || 20} composite score</div>
+    ${topRow("Formula lama (v1)", r.top20?.v1)}
+    ${topRow("Formula sekarang (v2)", r.top20?.v2)}
+    <div class="backtest-section-label">Per komponen · seluruh saham</div>
+    ${factorRows}
+    <div class="backtest-section-label">Fase · seluruh saham</div>
+    ${phaseRows}`;
+
+  bodyEl.querySelectorAll(".bt-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      historyHorizon = btn.dataset.hh;
+      renderHistoryPanel(historyData);
+    });
+  });
+}
+
 // tampilan lama (backtest v1) - dipakai cuma kalau /backtest/latest masih format lama
 function renderBacktestLegacy(data) {
   const bodyEl = document.getElementById("backtestBody");
@@ -1186,6 +1304,9 @@ async function loadDashboard() {
 
     const backtestSnap = await db.collection("backtest").doc("latest").get();
     renderBacktestPanel(backtestSnap.exists ? backtestSnap.data() : null);
+
+    const historySnap = await db.collection("backtest").doc("history").get();
+    renderHistoryPanel(historySnap.exists ? historySnap.data() : null);
   } catch (err) {
     console.error("Gagal load dashboard:", err);
     document.getElementById("lastScan").textContent = "gagal load data";

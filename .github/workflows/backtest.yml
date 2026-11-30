@@ -26,3 +26,10 @@ jobs:
         run: node backtest.js
         env:
           FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+
+      # uji historis ~4 tahun buat semua komponen berbasis harga (hasil ke /backtest/history)
+      - name: Run historical test
+        working-directory: scripts
+        run: node historyTest.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
