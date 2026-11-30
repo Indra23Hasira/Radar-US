@@ -19,11 +19,13 @@ scripts/lib/composite.js        formula composite score (v1/v2) - dipakai bareng
 scripts/backtest.js             backtest mingguan dari hasil scan yang tersimpan (/backtest/latest)
 scripts/historyTest.js          uji historis ~4 tahun untuk komponen berbasis harga (/backtest/history)
 scripts/actionSim.js            tab Action: simulasi modal 1000 USD, versi live (/action/live) & mundur 4 tahun (/action/history)
+scripts/etfScan.js              tab ETF: harga + dividen 10 tahun VTI/VEA/VWO/VT/JEPQ/CSPX/VUAA/VOO (/etf/latest)
 scripts/lib/paperSim.js         mesin simulasi modal (TP/SL/hold, biaya, compounding, 4 varian strategi)
 scripts/lib/priceHistory.js     histori harga + rekonstruksi faktor per tanggal (dipakai historyTest & actionSim)
 scripts/package.json            dependency (firebase-admin)
 .github/workflows/scan.yml       jadwal otomatis (Senin-Jumat, abis market tutup)
-.github/workflows/backtest.yml   tiap Minggu: backtest.js lalu historyTest.js
+.github/workflows/backtest.yml   tiap Minggu: backtest.js, historyTest.js, actionSim.js history
+.github/workflows/etf.yml        tiap hari bursa: etfScan.js
 manifest.json                    PWA manifest
 ```
 
@@ -117,6 +119,7 @@ Urutan tabel di dashboard **murni by composite score** (sejak v2, Below MA50 jad
 - [x] Backtest v2 (entry open H+1, hold 5/10/20 hari, pembanding SPY + rata-rata 500 saham, uji komponen per kuintil, jalan mingguan)
 - [x] Uji historis ~4 tahun untuk komponen berbasis harga + formula v2
 - [x] Tab Action: simulasi modal 1000 USD (live + mundur 4 tahun), grafik vs SPY, 4 varian strategi
+- [x] Tab ETF: perbandingan ETF jangka panjang (return setelah pajak dividen, DCA, drawdown)
 - [ ] Notifikasi harian (belum - kandidat: Telegram bot, paling gampang setup-nya)
 
 ## Backtest (v2)
@@ -199,3 +202,12 @@ Dua sumber:
 - **Simulasi 4 tahun** (`node actionSim.js history`, mingguan bareng Backtest) - skor rekonstruksi dari harga, insider & earnings netral, universe = S&P 500 saat ini (bias ke atas).
 
 Semua dihitung ulang dari awal tiap kali jalan, jadi kalau aturan diubah, seluruh riwayat ikut berubah.
+
+## Tab ETF (Des 2026)
+
+Perbandingan ETF buat investasi jangka panjang: VTI, VEA, VWO (DCA di Pluang), VT (IBKR), JEPQ (GoTrade), CSPX & VUAA (UCITS Irlandia, akumulasi), plus VOO sebagai pembanding S&P 500 versi AS. Daftar & expense ratio ada di `scripts/etfScan.js` (array `ETFS`) - tambah ETF baru cukup tambah 1 baris di situ.
+
+- `etfScan.js` cuma nyimpen data mentah (close harian 10 tahun + dividen per tanggal ex-div). Semua hitungan di dashboard.
+- Total return dihitung sendiri: dividen diinvestasikan ulang di tanggal ex-dividen setelah dipotong pajak (pilihan 0% / 15% W-8BEN / 30%). ETF akumulasi Irlandia gak kena pilihan ini karena pajaknya udah dipotong di dalam fund.
+- Semua ETF dipotong ke tanggal akhir yang sama (LSE & bursa AS bisa beda hari tutup).
+- Per ETF: return per tahun, total, turun maksimum, volatilitas, yield 12 bulan, biaya, dan simulasi DCA $100 tiap awal bulan.

@@ -360,6 +360,19 @@ a.act-ticker:hover { color: var(--accent); text-decoration: underline; }
   .act-table { font-size: 11px; }
 }
 
+/* ---------- tab ETF ---------- */
+.etf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.etf-chip { background: transparent; border: 1px solid var(--border); color: var(--text-primary); font-family: var(--font-mono); font-size: 11px; padding: 3px 8px; border-radius: 12px; cursor: pointer; }
+.etf-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.etf-chip.off { color: var(--text-muted); opacity: 0.5; }
+.etf-card { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.etf-card:last-of-type { border-bottom: none; }
+.etf-rank { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-right: 8px; }
+.etf-bar { height: 4px; background: var(--panel-alt); border-radius: 2px; margin: 6px 0 4px; overflow: hidden; }
+.etf-bar div { height: 100%; border-radius: 2px; }
+.etf-metrics { display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--font-mono); font-size: 12px; margin-top: 4px; }
+.etf-metrics .metric-label { margin-right: 4px; }
+
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -477,6 +490,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 11px; font-fam
   <nav class="app-tabs" role="tablist">
     <button class="app-tab active" data-pane="paneRadar" role="tab">Radar</button>
     <button class="app-tab" data-pane="paneAction" role="tab">Action</button>
+    <button class="app-tab" data-pane="paneEtf" role="tab">ETF</button>
   </nav>
 
   <div class="tab-pane" id="paneRadar">
@@ -615,6 +629,46 @@ footer { text-align: center; color: var(--text-muted); font-size: 11px; font-fam
 
   </div><!-- /paneAction -->
 
+  <!-- ================= TAB ETF ================= -->
+  <div class="tab-pane" id="paneEtf" hidden>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Perbandingan ETF</span>
+        <span class="panel-weight" id="etfMeta">belum ada data</span>
+      </div>
+      <div class="act-controls">
+        <div class="act-control-row">
+          <span class="act-control-label">Periode</span>
+          <div class="bt-tabs" id="etfYearTabs">
+            <button class="bt-tab" data-years="1">1 thn</button>
+            <button class="bt-tab" data-years="3">3 thn</button>
+            <button class="bt-tab active" data-years="5">5 thn</button>
+            <button class="bt-tab" data-years="10">10 thn</button>
+          </div>
+        </div>
+        <div class="act-control-row">
+          <span class="act-control-label">Pajak dividen</span>
+          <div class="bt-tabs" id="etfTaxTabs">
+            <button class="bt-tab" data-tax="0">0%</button>
+            <button class="bt-tab active" data-tax="0.15">15% (W-8BEN)</button>
+            <button class="bt-tab" data-tax="0.3">30%</button>
+          </div>
+        </div>
+      </div>
+      <div id="etfBody"><div class="watchlist-empty">memuat...</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Ringkasan</span>
+        <span class="panel-weight">dihitung dari periode &amp; pajak yang dipilih</span>
+      </div>
+      <div id="etfSummary"><div class="watchlist-empty">-</div></div>
+    </section>
+
+  </div><!-- /paneEtf -->
+
 </main>
 
 <!-- MODAL: tambah/edit watchlist -->
@@ -742,6 +796,7 @@ auth.onAuthStateChanged(user => {
     setPasswordBanner.hidden = hasPassword;
     loadDashboard();
     loadAction(); // terpisah, biar tab Action tetap tampil walau panel lain gagal load
+    loadEtf();
   } else if (user) {
     // login berhasil tapi email bukan pemilik - tolak & keluarkan
     auth.signOut();
@@ -1539,6 +1594,224 @@ async function loadAction() {
     console.error("Gagal load data Action:", err);
   }
   renderAction();
+}
+
+// ============================================================================
+// TAB ETF - perbandingan ETF jangka panjang (/etf/latest, data mentah harga + dividen)
+// ============================================================================
+const ETF_COLORS = { VTI: "#2DD4BF", VEA: "#60A5FA", VWO: "#F472B6", VT: "#FBBF24", JEPQ: "#A78BFA", CSPX: "#F87171", VUAA: "#FB923C", VOO: "#94A3B8" };
+const etfState = { data: null, years: "5", tax: "0.15", hidden: new Set(["VOO"]) };
+try {
+  const saved = JSON.parse(localStorage.getItem("radarUsEtf") || "{}");
+  if (saved.years) etfState.years = saved.years;
+  if (saved.tax) etfState.tax = saved.tax;
+  if (Array.isArray(saved.hidden)) etfState.hidden = new Set(saved.hidden);
+} catch (e) {}
+const saveEtfState = () => { try { localStorage.setItem("radarUsEtf", JSON.stringify({ years: etfState.years, tax: etfState.tax, hidden: [...etfState.hidden] })); } catch (e) {} };
+const dayToDate = d => new Date(d * 864e5).toISOString().slice(0, 10);
+const pct1 = v => (v == null || !isFinite(v) ? "-" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`);
+const pctPlain = v => (v == null || !isFinite(v) ? "-" : `${(v * 100).toFixed(1)}%`);
+
+// indeks total return: dividen ditambahkan di tanggal ex-dividen setelah dipotong pajak
+function etfTotalReturn(e, tax) {
+  const divMap = new Map();
+  for (let k = 0; k < e.div.length; k += 2) divMap.set(e.div[k], (divMap.get(e.div[k]) || 0) + e.div[k + 1]);
+  const tr = new Array(e.c.length);
+  tr[0] = 1;
+  for (let i = 1; i < e.c.length; i++) {
+    const dv = divMap.get(e.d[i]) || 0;
+    tr[i] = (tr[i - 1] * (e.c[i] + dv * (1 - tax))) / e.c[i - 1];
+  }
+  return tr;
+}
+
+// statistik periode [startDay, endDay]; null kalau histori ETF belum sepanjang itu
+function etfStats(e, tr, startDay, endDay) {
+  if (e.d[0] > startDay + 7) return null;
+  let s = 0; while (s < e.d.length - 1 && e.d[s] < startDay) s++;
+  let t = e.d.length - 1; while (t > s && e.d[t] > endDay) t--;
+  const days = e.d[t] - e.d[s];
+  const total = tr[t] / tr[s] - 1;
+  const cagr = days >= 360 ? Math.pow(1 + total, 365.25 / days) - 1 : null;
+  let sum = 0, sq = 0, m = 0, peak = -Infinity, mdd = 0;
+  for (let i = s + 1; i <= t; i++) { const r = Math.log(tr[i] / tr[i - 1]); sum += r; sq += r * r; m++; }
+  const mu = m ? sum / m : 0;
+  const vol = m ? Math.sqrt(Math.max(0, sq / m - mu * mu)) * Math.sqrt(252) : null;
+  for (let i = s; i <= t; i++) { peak = Math.max(peak, tr[i]); mdd = Math.min(mdd, tr[i] / peak - 1); }
+  let divSum = 0;
+  for (let k = 0; k < e.div.length; k += 2) if (e.div[k] > e.d[t] - 365 && e.div[k] <= e.d[t]) divSum += e.div[k + 1];
+  // DCA: setor $100 di hari bursa pertama tiap bulan, dividen (setelah pajak) diinvestasikan ulang
+  let lastMonth = null, invested = 0, units = 0;
+  for (let i = s; i <= t; i++) {
+    const mo = dayToDate(e.d[i]).slice(0, 7);
+    if (mo === lastMonth) continue;
+    lastMonth = mo; invested += 100; units += 100 / tr[i];
+  }
+  return { s, t, total, cagr, vol, mdd, yieldTtm: divSum / e.c[t], dca: { invested, value: units * tr[t] } };
+}
+
+function etfMultiChart(container, series, startDay, endDay) {
+  const W = Math.max(300, Math.round(container.clientWidth || 600)), H = 240, padL = 46, padR = 8, padT = 10, padB = 22;
+  const vals = series.flatMap(s => s.pts.map(p => p[1]));
+  if (!vals.length) { container.innerHTML = `<div class="watchlist-empty">pilih minimal 1 ETF</div>`; return; }
+  let lo = Math.min(1000, ...vals), hi = Math.max(1000, ...vals);
+  const span = hi - lo || 1; lo -= span * 0.04; hi += span * 0.04;
+  const x = d => padL + ((d - startDay) * (W - padL - padR)) / Math.max(1, endDay - startDay);
+  const y = v => padT + ((hi - v) * (H - padT - padB)) / (hi - lo);
+  const ticks = [lo + (hi - lo) * 0.05, (lo + hi) / 2, hi - (hi - lo) * 0.05];
+  const xs = [startDay, Math.round((startDay + endDay) / 2), endDay];
+  container.innerHTML = `
+    <svg class="act-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik pertumbuhan $1000">
+      ${ticks.map(v => `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/>
+        <text x="${padL - 6}" y="${y(v) + 3}" text-anchor="end" font-size="10" fill="var(--text-muted)" font-family="JetBrains Mono, monospace">${Math.round(v)}</text>`).join("")}
+      <line x1="${padL}" x2="${W - padR}" y1="${y(1000)}" y2="${y(1000)}" stroke="var(--text-muted)" stroke-dasharray="2 4"/>
+      ${xs.map((d, k) => `<text x="${x(d)}" y="${H - 6}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}" font-size="10" fill="var(--text-muted)" font-family="JetBrains Mono, monospace">${fmtDateShort(dayToDate(d))}</text>`).join("")}
+      ${series.map(s => `<path d="${s.pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("")}" fill="none" stroke="${s.color}" stroke-width="1.6"/>`).join("")}
+      <line class="act-cursor" y1="${padT}" y2="${H - padB}" stroke="var(--text-muted)" visibility="hidden"/>
+      <rect x="${padL}" y="0" width="${W - padL - padR}" height="${H}" fill="transparent" class="act-hit"/>
+    </svg>
+    <div class="act-tip" hidden></div>`;
+  const svg = container.querySelector("svg"), hit = container.querySelector(".act-hit");
+  const cursor = container.querySelector(".act-cursor"), tip = container.querySelector(".act-tip");
+  const nearest = (pts, d) => { let lo2 = 0, hi2 = pts.length - 1; while (lo2 < hi2) { const m = (lo2 + hi2) >> 1; if (pts[m][0] < d) lo2 = m + 1; else hi2 = m; } return pts[lo2]; };
+  const move = ev => {
+    const pt = ev.touches ? ev.touches[0] : ev;
+    const rect = svg.getBoundingClientRect();
+    const sx = ((pt.clientX - rect.left) / rect.width) * W;
+    const d = Math.round(startDay + ((sx - padL) / (W - padL - padR)) * (endDay - startDay));
+    const dd = Math.max(startDay, Math.min(endDay, d));
+    cursor.setAttribute("x1", x(dd)); cursor.setAttribute("x2", x(dd)); cursor.setAttribute("visibility", "visible");
+    const rows = series.map(s => ({ s, p: nearest(s.pts, dd) })).sort((a, b) => b.p[1] - a.p[1]);
+    tip.hidden = false;
+    tip.innerHTML = `${fmtDateShort(dayToDate(dd))}<br>` + rows.map(r => `<span style="color:${r.s.color}">${r.s.key}</span> ${fmtUsd(r.p[1])}`).join("<br>");
+    const px = (x(dd) / W) * rect.width;
+    tip.style.left = px > rect.width / 2 ? `${px - tip.offsetWidth - 8}px` : `${px + 8}px`;
+  };
+  const leave = () => { cursor.setAttribute("visibility", "hidden"); tip.hidden = true; };
+  hit.addEventListener("mousemove", move);
+  hit.addEventListener("touchmove", move, { passive: true });
+  hit.addEventListener("touchstart", move, { passive: true });
+  hit.addEventListener("mouseleave", leave);
+  hit.addEventListener("touchend", leave);
+}
+
+function renderEtf() {
+  const set = (id, attr, val) => document.querySelectorAll(`#${id} .bt-tab`).forEach(b => b.classList.toggle("active", b.dataset[attr] === val));
+  set("etfYearTabs", "years", etfState.years);
+  set("etfTaxTabs", "tax", etfState.tax);
+  const bodyEl = document.getElementById("etfBody"), sumEl = document.getElementById("etfSummary");
+  const data = etfState.data;
+  if (!data?.order?.length) {
+    document.getElementById("etfMeta").textContent = "belum ada data";
+    bodyEl.innerHTML = `<div class="watchlist-empty">Belum ada data ETF - jalan otomatis tiap hari bursa, atau trigger workflow "ETF" manual.</div>`;
+    sumEl.innerHTML = `<div class="watchlist-empty">-</div>`;
+    return;
+  }
+
+  const tax = Number(etfState.tax), years = Number(etfState.years);
+  const list = data.order.map(k => data.etfs[k]);
+  // semua ETF dipotong ke tanggal akhir yang sama (bursa London & AS tutupnya beda hari)
+  const endDay = Math.min(...list.map(e => e.d[e.d.length - 1]));
+  const startDay = endDay - Math.round(years * 365.25);
+  document.getElementById("etfMeta").textContent = `${fmtDateShort(dayToDate(startDay))} s/d ${fmtDateShort(dayToDate(endDay))} · USD`;
+
+  const rows = list.map(e => {
+    const tr = etfTotalReturn(e, e.div.length ? tax : 0);
+    return { e, tr, st: etfStats(e, tr, startDay, endDay) };
+  });
+  const ok = rows.filter(r => r.st).sort((a, b) => b.st.cagr - a.st.cagr);
+  const notEnough = rows.filter(r => !r.st);
+
+  const series = ok.filter(r => !etfState.hidden.has(r.e.key)).map(r => {
+    const pts = [];
+    const base = r.tr[r.st.s];
+    const step = Math.max(1, Math.floor((r.st.t - r.st.s) / 400)); // cukup ~400 titik per garis
+    for (let i = r.st.s; i <= r.st.t; i += step) pts.push([r.e.d[i], (1000 * r.tr[i]) / base]);
+    pts.push([r.e.d[r.st.t], (1000 * r.tr[r.st.t]) / base]);
+    return { key: r.e.key, color: ETF_COLORS[r.e.key] || "#ccc", pts };
+  });
+
+  const maxCagr = Math.max(...ok.map(r => r.st.cagr), 0.0001);
+  bodyEl.innerHTML = `
+    <div class="bt-hint">
+      Pertumbuhan $1.000 selama ${years} tahun, dividen diinvestasikan ulang setelah dipotong pajak ${Math.round(tax * 100)}%.
+      CSPX &amp; VUAA (akumulasi, Irlandia) gak kena pilihan pajak ini: pajak 15% atas dividen saham AS udah dipotong di dalam fund dan udah tercermin di harganya.
+      Expense ratio juga udah tercermin di harga.
+    </div>
+    <div class="act-chart-wrap" id="etfChart"></div>
+    <div class="etf-chips">${ok.map(r => `<button class="etf-chip${etfState.hidden.has(r.e.key) ? " off" : ""}" data-key="${r.e.key}"><i style="background:${ETF_COLORS[r.e.key]}"></i>${r.e.key}</button>`).join("")}</div>
+    <div class="backtest-section-label">Urut dari return per tahun tertinggi</div>
+    ${ok.map((r, rank) => {
+      const e = r.e, st = r.st, gain = st.dca.value / st.dca.invested - 1;
+      return `
+      <div class="etf-card">
+        <div class="act-row-head">
+          <span><span class="etf-rank">${rank + 1}</span><a class="act-ticker" href="https://finance.yahoo.com/quote/${encodeURIComponent(e.yahoo)}" target="_blank" rel="noopener">${e.key}</a>${e.hold ? `<span class="act-badge tp">${e.hold}</span>` : ""}</span>
+          <span class="bt-factor-spread"><span class="${pctClass(st.cagr)}">${pct1(st.cagr)}</span>/thn</span>
+        </div>
+        <div class="etf-bar"><div style="width:${Math.max(2, (Math.max(0, st.cagr) / maxCagr) * 100)}%;background:${ETF_COLORS[e.key]}"></div></div>
+        <div class="act-row-sub">${e.name} · ${e.isi}</div>
+        <div class="etf-metrics">
+          <span><span class="metric-label">Total</span><span class="${pctClass(st.total)}">${pct1(st.total)}</span></span>
+          <span><span class="metric-label">Turun max</span><span class="trend-down">${pct1(st.mdd)}</span></span>
+          <span><span class="metric-label">Volatilitas</span>${pctPlain(st.vol)}</span>
+          <span><span class="metric-label">Yield</span>${e.div.length ? pctPlain(st.yieldTtm) : "akumulasi"}</span>
+          <span><span class="metric-label">Biaya</span>${e.er}%/thn</span>
+        </div>
+        <div class="act-row-sub">DCA $100/bulan: setor ${fmtUsd(st.dca.invested)} → jadi <span class="${pctClass(gain)}">${fmtUsd(st.dca.value)}</span> (${pct1(gain)}) · ${e.domicile} · ${e.dist}</div>
+      </div>`;
+    }).join("")}
+    ${notEnough.length ? `<div class="bt-hint" style="margin-top:10px">Histori belum ${years} tahun: ${notEnough.map(r => `${r.e.key} (mulai ${fmtDateShort(dayToDate(r.e.d[0]))})`).join(", ")}. Pilih periode lebih pendek buat lihat.</div>` : ""}`;
+
+  etfMultiChart(document.getElementById("etfChart"), series, startDay, endDay);
+  bodyEl.querySelectorAll(".etf-chip").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.key;
+    etfState.hidden.has(k) ? etfState.hidden.delete(k) : etfState.hidden.add(k);
+    saveEtfState(); renderEtf();
+  }));
+
+  // ---------- ringkasan otomatis dari angka periode ini ----------
+  const by = Object.fromEntries(ok.map(r => [r.e.key, r]));
+  const lines = [];
+  if (ok.length) lines.push(`Return per tahun tertinggi ${years} tahun terakhir: <b>${ok[0].e.key}</b> (${pct1(ok[0].st.cagr)}), terendah <b>${ok[ok.length - 1].e.key}</b> (${pct1(ok[ok.length - 1].st.cagr)}).`);
+  const ratio = ok.filter(r => r.st.vol).map(r => ({ k: r.e.key, v: r.st.cagr / r.st.vol })).sort((a, b) => b.v - a.v);
+  if (ratio.length) lines.push(`Paling "efisien" (return dibagi naik-turunnya): <b>${ratio[0].k}</b>.`);
+  if (by.VTI && by.VEA && by.VWO && by.VT) {
+    const mix = 0.6 * by.VTI.st.cagr + 0.3 * by.VEA.st.cagr + 0.1 * by.VWO.st.cagr;
+    lines.push(`VT isinya hampir sama dengan VTI + VEA + VWO (porsi ±60/30/10). Gabungan kasar 60/30/10 ≈ ${pct1(mix)}/thn vs VT ${pct1(by.VT.st.cagr)}/thn. Jadi DCA trio di Pluang dan nambah VT itu pada dasarnya beli barang yang sama; bedanya cuma porsi negara (VWO cuma ${pct1(by.VWO.st.cagr)}/thn).`);
+  }
+  if (by.VOO && (by.CSPX || by.VUAA)) {
+    const u = by.CSPX || by.VUAA;
+    const diff = u.st.cagr - by.VOO.st.cagr;
+    const why = Math.abs(diff) < 0.001
+      ? "praktis sama, karena pajak 15% di dalam fund Irlandia setara dengan pajak 15% yang kamu bayar sendiri lewat W-8BEN. Kelebihan versi Irlandia lebih ke hal lain: dividen otomatis diinvestasikan ulang tanpa repot, dan umumnya gak kena aturan pajak warisan AS."
+      : diff > 0
+        ? `${u.e.key} unggul ${pct1(diff)}/thn, terutama karena pajak dividen di fund Irlandia (15%) lebih ringan dari pajak ${Math.round(tax * 100)}% yang dipilih.`
+        : `VOO unggul ${pct1(-diff)}/thn di pilihan pajak ini.`;
+    lines.push(`Indeks sama (S&amp;P 500): ${u.e.key} ${pct1(u.st.cagr)}/thn vs VOO ${pct1(by.VOO.st.cagr)}/thn dengan pajak dividen ${Math.round(tax * 100)}%: ${why}`);
+  }
+  if (by.JEPQ) {
+    const j0 = etfStats(by.JEPQ.e, etfTotalReturn(by.JEPQ.e, 0), startDay, endDay);
+    lines.push(`JEPQ: yield ${pctPlain(by.JEPQ.st.yieldTtm)} setahun, jadi pajak dividen makan banyak (tanpa pajak ${pct1(j0.cagr)}/thn → dengan pajak ${Math.round(tax * 100)}% ${pct1(by.JEPQ.st.cagr)}/thn). Cocok buat cari penghasilan rutin, bukan buat tumbuh paling cepat.`);
+  } else {
+    const j = list.find(e => e.key === "JEPQ");
+    if (j) lines.push(`JEPQ baru ada sejak ${fmtDateShort(dayToDate(j.d[0]))}, jadi gak muncul di periode ${years} tahun. Pilih 1 atau 3 tahun buat bandingin.`);
+  }
+  sumEl.innerHTML = `${lines.map(l => `<div class="act-row act-row-sub" style="font-family:var(--font-sans);font-size:13px;color:var(--text-secondary)">${l}</div>`).join("")}
+    <div class="bt-hint" style="margin-top:8px">Return masa lalu gak menjamin masa depan. Angka di sini cuma bahan pertimbangan, bukan saran beli.</div>`;
+}
+
+document.querySelectorAll("#etfYearTabs .bt-tab").forEach(b => b.addEventListener("click", () => { etfState.years = b.dataset.years; saveEtfState(); renderEtf(); }));
+document.querySelectorAll("#etfTaxTabs .bt-tab").forEach(b => b.addEventListener("click", () => { etfState.tax = b.dataset.tax; saveEtfState(); renderEtf(); }));
+
+async function loadEtf() {
+  try {
+    const snap = await db.collection("etf").doc("latest").get();
+    etfState.data = snap.exists ? snap.data() : null;
+  } catch (err) {
+    console.error("Gagal load data ETF:", err);
+  }
+  renderEtf();
 }
 
 async function loadDashboard() {

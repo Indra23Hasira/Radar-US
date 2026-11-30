@@ -1,0 +1,28 @@
+name: ETF
+
+on:
+  schedule:
+    # 22:00 UTC Senin-Jumat (setelah market US tutup) - data harga + dividen ETF buat tab ETF
+    - cron: "0 22 * * 1-5"
+  workflow_dispatch: {}
+
+jobs:
+  etf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: scripts
+        run: npm install
+
+      - name: Ambil data ETF
+        working-directory: scripts
+        run: node etfScan.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
