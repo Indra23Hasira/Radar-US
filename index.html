@@ -307,6 +307,59 @@ a.stock-row-ticker:hover { color: var(--accent); text-decoration: underline; }
   .bt-q-val { font-size: 11px; }
 }
 
+
+/* ---------- tab utama (Radar / Action) ---------- */
+.app-tabs { display: flex; gap: 6px; }
+.app-tab {
+  flex: 1; background: var(--panel); border: 1px solid var(--border); color: var(--text-secondary);
+  font-family: var(--font-sans); font-size: 13px; font-weight: 600; padding: 9px 10px; border-radius: 8px; cursor: pointer;
+}
+.app-tab:hover { color: var(--text-primary); }
+.app-tab.active { border-color: var(--accent); color: var(--accent); }
+.app-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab-pane { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- tab Action ---------- */
+.act-controls { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.act-control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.act-control-label { font-size: 11px; color: var(--text-muted); min-width: 74px; }
+.act-control-row .bt-tabs { margin-bottom: 0; }
+.act-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 12px; }
+.act-stat { background: var(--panel-alt); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.act-stat-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.act-stat-val { font-family: var(--font-mono); font-size: 15px; font-weight: 500; margin-top: 2px; }
+.act-stat-sub { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+.act-chart-wrap { position: relative; }
+.act-chart { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.act-legend { display: flex; gap: 14px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); margin-top: 6px; }
+.act-legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 5px; }
+.act-tip {
+  position: absolute; top: 4px; pointer-events: none; background: var(--panel-alt); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; font-family: var(--font-mono); font-size: 11px; white-space: nowrap; line-height: 1.5;
+}
+.act-row { padding: 9px 0; border-bottom: 1px solid var(--border); }
+.act-row:last-child { border-bottom: none; }
+.act-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.act-ticker { font-family: var(--font-mono); font-weight: 500; font-size: 14px; color: var(--text-primary); text-decoration: none; }
+a.act-ticker:hover { color: var(--accent); text-decoration: underline; }
+.act-row-sub { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
+.act-badge { font-family: var(--font-mono); font-size: 10px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; }
+.act-badge.tp { color: var(--up); border-color: var(--up); }
+.act-badge.sl { color: var(--down); border-color: var(--down); }
+.act-plan { background: var(--panel-alt); border: 1px dashed var(--accent); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+.act-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; }
+.act-table th { text-align: left; font-weight: 400; font-size: 10px; color: var(--text-muted); padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.act-table td { padding: 8px 4px; border-bottom: 1px solid var(--border); }
+.act-table tr:last-child td { border-bottom: none; }
+.act-table tr.selected td { color: var(--accent); }
+.act-table tbody tr { cursor: pointer; }
+.act-table tbody tr:hover td { background: var(--panel-alt); }
+.act-more { margin-top: 10px; width: 100%; }
+@media (max-width: 520px) {
+  .act-stats { grid-template-columns: repeat(2, 1fr); }
+  .act-table { font-size: 11px; }
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -421,6 +474,13 @@ footer { text-align: center; color: var(--text-muted); font-size: 11px; font-fam
 
 <main hidden>
 
+  <nav class="app-tabs" role="tablist">
+    <button class="app-tab active" data-pane="paneRadar" role="tab">Radar</button>
+    <button class="app-tab" data-pane="paneAction" role="tab">Action</button>
+  </nav>
+
+  <div class="tab-pane" id="paneRadar">
+
   <!-- LAYER 1: MARKET REGIME -->
   <section class="panel">
     <div class="panel-head">
@@ -490,6 +550,70 @@ footer { text-align: center; color: var(--text-muted); font-size: 11px; font-fam
       <div class="watchlist-empty">belum ada saham di watchlist</div>
     </div>
   </section>
+
+  </div><!-- /paneRadar -->
+
+  <!-- ================= TAB ACTION ================= -->
+  <div class="tab-pane" id="paneAction" hidden>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Simulasi modal</span>
+        <span class="panel-weight" id="actMeta">belum ada data</span>
+      </div>
+      <div class="act-controls">
+        <div class="act-control-row">
+          <span class="act-control-label">Sumber</span>
+          <div class="bt-tabs" id="actSourceTabs">
+            <button class="bt-tab active" data-src="live">Live</button>
+            <button class="bt-tab" data-src="history">Simulasi 4 tahun</button>
+          </div>
+        </div>
+        <div class="act-control-row">
+          <span class="act-control-label">Jumlah saham</span>
+          <div class="bt-tabs" id="actPosTabs">
+            <button class="bt-tab active" data-pos="2">2 saham</button>
+            <button class="bt-tab" data-pos="4">4 saham</button>
+          </div>
+        </div>
+        <div class="act-control-row">
+          <span class="act-control-label">Siklus</span>
+          <div class="bt-tabs" id="actModeTabs">
+            <button class="bt-tab active" data-mode="siklus">Tunggu semua jual</button>
+            <button class="bt-tab" data-mode="bergilir">Bergilir</button>
+          </div>
+        </div>
+      </div>
+      <div id="actBody">
+        <div class="watchlist-empty">memuat...</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Posisi sekarang</span>
+        <span class="panel-weight" id="actOpenMeta"></span>
+      </div>
+      <div id="actOpen"><div class="watchlist-empty">-</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Perbandingan strategi</span>
+        <span class="panel-weight" id="actCompareMeta"></span>
+      </div>
+      <div id="actCompare"><div class="watchlist-empty">-</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Riwayat transaksi</span>
+        <span class="panel-weight" id="actTradesMeta"></span>
+      </div>
+      <div id="actTrades"><div class="watchlist-empty">-</div></div>
+    </section>
+
+  </div><!-- /paneAction -->
 
 </main>
 
@@ -617,6 +741,7 @@ auth.onAuthStateChanged(user => {
     const hasPassword = user.providerData.some(p => p.providerId === "password");
     setPasswordBanner.hidden = hasPassword;
     loadDashboard();
+    loadAction(); // terpisah, biar tab Action tetap tampil walau panel lain gagal load
   } else if (user) {
     // login berhasil tapi email bukan pemilik - tolak & keluarkan
     auth.signOut();
@@ -1189,6 +1314,231 @@ function renderWatchlistPanel() {
       }
     });
   });
+}
+
+// ============================================================================
+// TAB ACTION - simulasi modal 1000 USD ngikutin radar (/action/live & /action/history)
+// ============================================================================
+const actState = { data: { live: null, history: null }, src: "live", pos: "2", mode: "siklus", showAllTrades: false };
+const ACT_MODE_LABEL = { siklus: "tunggu semua jual", bergilir: "bergilir" };
+const ACT_WHY = { TP: "TP", SL: "SL", "5H": "5 hari" };
+
+// tab utama Radar / Action (pilihan terakhir diingat di browser ini)
+function showPane(id) {
+  document.querySelectorAll(".app-tab").forEach(b => b.classList.toggle("active", b.dataset.pane === id));
+  document.querySelectorAll(".tab-pane").forEach(p => { p.hidden = p.id !== id; });
+  try { localStorage.setItem("radarUsPane", id); } catch (e) {}
+}
+document.querySelectorAll(".app-tab").forEach(b => b.addEventListener("click", () => showPane(b.dataset.pane)));
+try { const saved = localStorage.getItem("radarUsPane"); if (saved && document.getElementById(saved)) showPane(saved); } catch (e) {}
+
+function bindActTabs(containerId, attr, key) {
+  document.querySelectorAll(`#${containerId} .bt-tab`).forEach(btn => {
+    btn.addEventListener("click", () => {
+      actState[key] = btn.dataset[attr];
+      actState.showAllTrades = false;
+      renderAction();
+    });
+  });
+}
+bindActTabs("actSourceTabs", "src", "src");
+bindActTabs("actPosTabs", "pos", "pos");
+bindActTabs("actModeTabs", "mode", "mode");
+
+const fmtUsd = v => (v == null ? "-" : "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const fmtUsdSigned = v => (v == null ? "-" : (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUsd(Math.abs(v)));
+const fmtDateShort = d => {
+  if (!d) return "-";
+  const [y, m, dd] = d.split("-");
+  return `${Number(dd)} ${["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"][Number(m) - 1]} ${y.slice(2)}`;
+};
+const tickerLink = t => `<a class="act-ticker" href="https://finance.yahoo.com/quote/${encodeURIComponent(t)}" target="_blank" rel="noopener">${t}</a>`;
+
+function syncActTabs() {
+  const set = (id, attr, val) => document.querySelectorAll(`#${id} .bt-tab`).forEach(b => b.classList.toggle("active", b.dataset[attr] === val));
+  set("actSourceTabs", "src", actState.src);
+  set("actPosTabs", "pos", actState.pos);
+  set("actModeTabs", "mode", actState.mode);
+}
+
+// ---------- grafik modal vs SPY (SVG, tanpa library) ----------
+function equityChart(container, dates, eq, spy, capital) {
+  const W = Math.max(300, Math.round(container.clientWidth || 600)), H = 220, padL = 46, padR = 8, padT = 10, padB = 22;
+  const all = eq.concat(spy).filter(v => v != null);
+  let lo = Math.min(capital, ...all), hi = Math.max(capital, ...all);
+  const span = hi - lo || 1; lo -= span * 0.05; hi += span * 0.05;
+  const n = eq.length;
+  const x = i => padL + (n <= 1 ? 0 : (i * (W - padL - padR)) / (n - 1));
+  const y = v => padT + ((hi - v) * (H - padT - padB)) / (hi - lo);
+  const path = arr => arr.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const ticks = [lo + (hi - lo) * 0.05, (lo + hi) / 2, hi - (hi - lo) * 0.05];
+  const xIdx = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : [0, n - 1];
+  const eqColor = eq[n - 1] >= capital ? "var(--up)" : "var(--down)";
+
+  container.innerHTML = `
+    <svg class="act-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik modal">
+      ${ticks.map(v => `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)" stroke-width="1"/>
+        <text x="${padL - 6}" y="${y(v) + 3}" text-anchor="end" font-size="10" fill="var(--text-muted)" font-family="JetBrains Mono, monospace">${Math.round(v)}</text>`).join("")}
+      <line x1="${padL}" x2="${W - padR}" y1="${y(capital)}" y2="${y(capital)}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="2 4"/>
+      ${xIdx.map((i, k) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${k === 0 ? "start" : k === xIdx.length - 1 ? "end" : "middle"}" font-size="10" fill="var(--text-muted)" font-family="JetBrains Mono, monospace">${fmtDateShort(dates[i])}</text>`).join("")}
+      <path d="${path(spy)}" fill="none" stroke="var(--text-secondary)" stroke-width="1.3" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>
+      <path d="${path(eq)}" fill="none" stroke="${eqColor}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <line class="act-cursor" y1="${padT}" y2="${H - padB}" stroke="var(--text-muted)" stroke-width="1" visibility="hidden"/>
+      <rect x="${padL}" y="0" width="${W - padL - padR}" height="${H}" fill="transparent" class="act-hit"/>
+    </svg>
+    <div class="act-tip" hidden></div>
+    <div class="act-legend"><span><i style="background:${eqColor}"></i>Modal radar</span><span><i style="background:var(--text-secondary)"></i>SPY beli-tahan</span></div>`;
+
+  const svg = container.querySelector("svg"), hit = container.querySelector(".act-hit");
+  const cursor = container.querySelector(".act-cursor"), tip = container.querySelector(".act-tip");
+  const move = ev => {
+    const pt = ev.touches ? ev.touches[0] : ev;
+    const rect = svg.getBoundingClientRect();
+    const sx = ((pt.clientX - rect.left) / rect.width) * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((sx - padL) / (W - padL - padR)) * (n - 1))));
+    cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i)); cursor.setAttribute("visibility", "visible");
+    tip.hidden = false;
+    tip.innerHTML = `${fmtDateShort(dates[i])}<br>Radar <span class="${pctClass(eq[i] - capital)}">${fmtUsd(eq[i])}</span><br>SPY ${fmtUsd(spy[i])}`;
+    const px = (x(i) / W) * rect.width;
+    tip.style.left = px > rect.width / 2 ? `${px - tip.offsetWidth - 8}px` : `${px + 8}px`;
+  };
+  const leave = () => { cursor.setAttribute("visibility", "hidden"); tip.hidden = true; };
+  hit.addEventListener("mousemove", move);
+  hit.addEventListener("touchmove", move, { passive: true });
+  hit.addEventListener("touchstart", move, { passive: true });
+  hit.addEventListener("mouseleave", leave);
+  hit.addEventListener("touchend", leave);
+}
+
+function renderAction() {
+  syncActTabs();
+  const data = actState.data[actState.src];
+  const key = `${actState.pos}-${actState.mode}`;
+  const bodyEl = document.getElementById("actBody");
+  const metaEl = document.getElementById("actMeta");
+  const openEl = document.getElementById("actOpen");
+  const cmpEl = document.getElementById("actCompare");
+  const trEl = document.getElementById("actTrades");
+  ["actOpenMeta", "actCompareMeta", "actTradesMeta"].forEach(id => { document.getElementById(id).textContent = ""; });
+
+  const v = data?.variants?.[key];
+  if (!data || !v || !data.dates?.length) {
+    metaEl.textContent = "belum ada data";
+    bodyEl.innerHTML = `<div class="watchlist-empty">${actState.src === "live"
+      ? "Simulasi live mulai dari scan 30 Nov 2026 (beli pertama di open 1 Des). Data muncul otomatis setelah scan harian jalan."
+      : "Belum ada hasil simulasi 4 tahun - jalan bareng workflow Backtest tiap Minggu, atau trigger manual."}</div>`;
+    [openEl, cmpEl, trEl].forEach(el => { el.innerHTML = `<div class="watchlist-empty">-</div>`; });
+    return;
+  }
+
+  const cfg = data.config || { capital: 1000, tp: 5, sl: -8, hold: 5, fee: 0.1 };
+  const dates = data.dates, s = v.stats;
+  const spyFinal = data.spy[data.spy.length - 1];
+  const spyRet = Number(((spyFinal / cfg.capital - 1) * 100).toFixed(2));
+  const vsSpy = Number((s.returnPct - spyRet).toFixed(2));
+  metaEl.textContent = `${fmtDateShort(dates[0])} s/d ${fmtDateShort(dates[dates.length - 1])} · ${dates.length} hari bursa`;
+
+  bodyEl.innerHTML = `
+    <div class="bt-hint">
+      Modal awal ${fmtUsd(cfg.capital)}. Tiap sinyal beli ${v.nPos} saham dengan skor teratas di open hari bursa berikutnya,
+      ${v.mode === "siklus"
+        ? `modal dibagi rata, dan baru beli lagi setelah <b>semua</b> posisi dijual.`
+        : `tiap slot pegang 1/${v.nPos} modal, dan begitu satu dijual besoknya langsung diisi saham terbaik berikutnya.`}
+      Jual di TP +${cfg.tp}%, SL ${cfg.sl}%, atau close hari bursa ke-${cfg.hold}, mana yang duluan. Biaya ${cfg.fee}% tiap beli &amp; jual.
+      Untung/rugi langsung ngubah besar beli berikutnya.
+      ${actState.src === "history" ? `<span class="bt-warn">Simulasi mundur pakai skor rekonstruksi dari harga (insider &amp; earnings dianggap netral), dan universe = S&amp;P 500 saat ini, jadi hasilnya cenderung sedikit lebih bagus dari aslinya.</span>` : ""}
+    </div>
+    <div class="act-stats">
+      <div class="act-stat"><div class="act-stat-label">Modal sekarang</div><div class="act-stat-val ${pctClass(s.returnPct)}">${fmtUsd(s.final)}</div><div class="act-stat-sub">${fmtUsdSigned(s.final - cfg.capital)}</div></div>
+      <div class="act-stat"><div class="act-stat-label">Total return</div><div class="act-stat-val ${pctClass(s.returnPct)}">${fmtPct(s.returnPct)}</div><div class="act-stat-sub">SPY ${fmtPct(spyRet)}</div></div>
+      <div class="act-stat"><div class="act-stat-label">vs SPY</div><div class="act-stat-val ${pctClass(vsSpy)}">${fmtPct(vsSpy)}</div><div class="act-stat-sub">SPY jadi ${fmtUsd(spyFinal)}</div></div>
+      <div class="act-stat"><div class="act-stat-label">Turun terdalam</div><div class="act-stat-val ${pctClass(s.maxDrawdown)}">${fmtPct(s.maxDrawdown)}</div><div class="act-stat-sub">dari puncak modal</div></div>
+      <div class="act-stat"><div class="act-stat-label">Trade · menang</div><div class="act-stat-val">${s.trades} · ${s.winRate ?? "-"}%</div><div class="act-stat-sub">rata2 ${fmtPct(s.avgTradePct)}/trade</div></div>
+      <div class="act-stat"><div class="act-stat-label">Keluar TP/SL/5H</div><div class="act-stat-val">${s.exits.TP}/${s.exits.SL}/${s.exits["5H"]}</div><div class="act-stat-sub">TP · SL · 5 hari</div></div>
+    </div>
+    <div class="act-chart-wrap" id="actChart"></div>`;
+  equityChart(document.getElementById("actChart"), dates, v.equity, data.spy, cfg.capital);
+
+  // ---------- posisi terbuka + rencana beli ----------
+  const isLive = actState.src === "live";
+  document.getElementById("actOpenMeta").textContent = `cash ${fmtUsd(v.cash)}`;
+  const openRows = (v.open || []).map(p => `
+    <div class="act-row">
+      <div class="act-row-head">
+        <span>${tickerLink(p.t)}<span class="act-badge">hari ${p.day}/${cfg.hold}</span></span>
+        <span class="bt-factor-spread"><span class="${pctClass(p.pct)}">${fmtPct(p.pct)}</span> · ${fmtUsd(p.value)}</span>
+      </div>
+      <div class="act-row-sub">beli ${fmtDateShort(p.ed)} @ ${p.ep} · sekarang ${p.last}</div>
+      <div class="act-row-sub">TP <span class="trend-up">${p.tp}</span> · SL <span class="trend-down">${p.sl}</span> · jual paling lambat close hari ke-${cfg.hold}</div>
+    </div>`).join("");
+  const planRows = (v.plan || []).map(p => `
+    <div class="act-row">
+      <div class="act-row-head">
+        <span>${tickerLink(p.t)}</span>
+        <span class="bt-factor-spread">${fmtUsd(p.alloc)}</span>
+      </div>
+      <div class="act-row-sub">beli di open · close terakhir ${p.refPx} → TP ±${(p.refPx * (1 + cfg.tp / 100)).toFixed(2)} · SL ±${(p.refPx * (1 + cfg.sl / 100)).toFixed(2)} (dihitung ulang dari harga open)</div>
+    </div>`).join("");
+  openEl.innerHTML = `
+    ${openRows || `<div class="watchlist-empty">gak ada posisi terbuka</div>`}
+    ${planRows ? `<div class="act-plan"><div class="backtest-section-label" style="margin-top:0">${isLive ? "Rencana beli hari bursa berikutnya" : "Rencana beli berikutnya (simulasi)"}</div>${planRows}</div>` : ""}`;
+
+  // ---------- perbandingan 4 strategi ----------
+  document.getElementById("actCompareMeta").textContent = `SPY ${fmtPct(spyRet)}`;
+  const order = ["2-siklus", "2-bergilir", "4-siklus", "4-bergilir"].filter(k => data.variants[k]);
+  cmpEl.innerHTML = `
+    <table class="act-table">
+      <thead><tr><th>Strategi</th><th>Modal akhir</th><th>Return</th><th>Turun max</th><th>Menang</th></tr></thead>
+      <tbody>${order.map(k => {
+        const x = data.variants[k], st = x.stats;
+        return `<tr data-key="${k}" class="${k === key ? "selected" : ""}">
+          <td>${x.nPos} saham · ${ACT_MODE_LABEL[x.mode]}</td>
+          <td>${fmtUsd(st.final)}</td>
+          <td class="${pctClass(st.returnPct)}">${fmtPct(st.returnPct)}</td>
+          <td class="${pctClass(st.maxDrawdown)}">${fmtPct(st.maxDrawdown)}</td>
+          <td>${st.winRate ?? "-"}%</td></tr>`;
+      }).join("")}</tbody>
+    </table>
+    <div class="bt-hint" style="margin-top:8px">Klik baris buat lihat grafik & riwayat strategi itu.</div>`;
+  cmpEl.querySelectorAll("tbody tr").forEach(tr => tr.addEventListener("click", () => {
+    const [pos, mode] = tr.dataset.key.split("-");
+    actState.pos = pos; actState.mode = mode; actState.showAllTrades = false;
+    renderAction();
+    document.getElementById("actBody").scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
+
+  // ---------- riwayat transaksi ----------
+  const trades = v.trades || [];
+  document.getElementById("actTradesMeta").textContent = s.trades > trades.length ? `${trades.length} terakhir dari ${s.trades}` : `${trades.length} trade`;
+  const shown = actState.showAllTrades ? trades : trades.slice(0, 30);
+  trEl.innerHTML = trades.length ? `
+    ${shown.map(t => `
+      <div class="act-row">
+        <div class="act-row-head">
+          <span>${tickerLink(t.t)}<span class="act-badge ${t.why === "TP" ? "tp" : t.why === "SL" ? "sl" : ""}">${ACT_WHY[t.why] || t.why}</span></span>
+          <span class="bt-factor-spread"><span class="${pctClass(t.pct)}">${fmtPct(t.pct)}</span> · <span class="${pctClass(t.pnl)}">${fmtUsdSigned(t.pnl)}</span></span>
+        </div>
+        <div class="act-row-sub">beli ${fmtDateShort(t.ed)} @ ${t.ep} → jual ${fmtDateShort(t.xd)} @ ${t.xp} · ${t.days} hari</div>
+      </div>`).join("")}
+    ${trades.length > shown.length ? `<button class="btn-secondary act-more" id="actMoreBtn">Tampilkan semua (${trades.length})</button>` : ""}`
+    : `<div class="watchlist-empty">belum ada transaksi yang selesai</div>`;
+  document.getElementById("actMoreBtn")?.addEventListener("click", () => { actState.showAllTrades = true; renderAction(); });
+}
+
+async function loadAction() {
+  try {
+    const [live, hist] = await Promise.all([
+      db.collection("action").doc("live").get(),
+      db.collection("action").doc("history").get()
+    ]);
+    actState.data.live = live.exists ? live.data() : null;
+    actState.data.history = hist.exists ? hist.data() : null;
+    // kalau live belum ada isinya, buka simulasi 4 tahun dulu biar langsung ada yang bisa dilihat
+    if (!actState.data.live?.dates?.length && actState.data.history) actState.src = "history";
+  } catch (err) {
+    console.error("Gagal load data Action:", err);
+  }
+  renderAction();
 }
 
 async function loadDashboard() {

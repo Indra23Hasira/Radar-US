@@ -18,6 +18,9 @@ scripts/lib/earnings.js         earnings surprise + revisi analis (Yahoo quoteSu
 scripts/lib/composite.js        formula composite score (v1/v2) - dipakai bareng scan harian & uji historis
 scripts/backtest.js             backtest mingguan dari hasil scan yang tersimpan (/backtest/latest)
 scripts/historyTest.js          uji historis ~4 tahun untuk komponen berbasis harga (/backtest/history)
+scripts/actionSim.js            tab Action: simulasi modal 1000 USD, versi live (/action/live) & mundur 4 tahun (/action/history)
+scripts/lib/paperSim.js         mesin simulasi modal (TP/SL/hold, biaya, compounding, 4 varian strategi)
+scripts/lib/priceHistory.js     histori harga + rekonstruksi faktor per tanggal (dipakai historyTest & actionSim)
 scripts/package.json            dependency (firebase-admin)
 .github/workflows/scan.yml       jadwal otomatis (Senin-Jumat, abis market tutup)
 .github/workflows/backtest.yml   tiap Minggu: backtest.js lalu historyTest.js
@@ -113,6 +116,7 @@ Urutan tabel di dashboard **murni by composite score** (sejak v2, Below MA50 jad
 - [x] Historical tracking (badge trend score vs 3 scan sebelumnya, di /meta/scanDates)
 - [x] Backtest v2 (entry open H+1, hold 5/10/20 hari, pembanding SPY + rata-rata 500 saham, uji komponen per kuintil, jalan mingguan)
 - [x] Uji historis ~4 tahun untuk komponen berbasis harga + formula v2
+- [x] Tab Action: simulasi modal 1000 USD (live + mundur 4 tahun), grafik vs SPY, 4 varian strategi
 - [ ] Notifikasi harian (belum - kandidat: Telegram bot, paling gampang setup-nya)
 
 ## Backtest (v2)
@@ -173,3 +177,25 @@ Tiap komponen dilaporkan dengan rata-rata (Q5−Q1) per periode, % periode Q5 me
 **Bias yang perlu diingat:** universe = daftar S&P 500 saat ini. Saham yang dulu naik kencang lalu masuk index (dan saham yang jatuh lalu dikeluarkan) bikin kelompok "momentum kuat" / "Extended" kelihatan lebih bagus dari aslinya. Perbandingan antar kelompok di tanggal yang sama tetap jauh lebih bisa dipercaya dibanding return absolutnya.
 
 **Hasil run pertama (30 Nov 2026, 200 periode mingguan Des 2022 – Nov 2026):** gak ada satu pun komponen berbasis harga yang mencapai |t| ≥ 2 di horizon mana pun. Composite (tanpa insider/earnings) praktis gak memprediksi apa-apa (Q5−Q1 ≈ 0). Top 20 v1 cuma +0.19% per 5 hari di atas rata-rata saham (t 1.4), dan −0.99% per 20 hari (t −1.6). Formula v2 setara v1 secara historis.
+
+## Tab Action (Des 2026)
+
+Simulasi "kalau beneran ngikutin radar pakai modal 1000 USD, hasilnya gimana". Aturan (di `scripts/lib/paperSim.js`):
+
+- sinyal dibaca dari skor di close hari H, beli di **open H+1**, saham pecahan boleh
+- jual di **TP +5%**, **SL −8%**, atau **close hari bursa ke-5** (hari beli = hari ke-1), mana yang duluan. Kalau open udah gap lewat TP/SL, jual di harga open. Kalau di hari yang sama kena TP dan SL, dianggap SL (konservatif)
+- **biaya 0.1%** tiap beli & tiap jual
+- modal compounding: untung/rugi langsung ngubah besar beli berikutnya
+
+4 varian strategi dihitung sekaligus (pilih di tab, atau klik baris di tabel perbandingan):
+
+| | Tunggu semua jual | Bergilir |
+|---|---|---|
+| **2 saham** | modal dibagi 2, beli lagi setelah dua-duanya dijual | 2 slot @ 1/2 modal, slot kosong langsung diisi besoknya |
+| **4 saham** | modal dibagi 4, beli lagi setelah semuanya dijual | 4 slot @ 1/4 modal, slot kosong langsung diisi besoknya |
+
+Dua sumber:
+- **Live** (`node actionSim.js live`, tiap hari setelah scan) - mulai dari scan 30 Nov 2026, pakai skor scan beneran (termasuk insider). 10 saham teratas tiap scan di-cache di `/action/livePicks`. Panel "Posisi sekarang" nunjukin posisi yang lagi dipegang + rencana beli di open hari bursa berikutnya.
+- **Simulasi 4 tahun** (`node actionSim.js history`, mingguan bareng Backtest) - skor rekonstruksi dari harga, insider & earnings netral, universe = S&P 500 saat ini (bias ke atas).
+
+Semua dihitung ulang dari awal tiap kali jalan, jadi kalau aturan diubah, seluruh riwayat ikut berubah.

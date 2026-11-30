@@ -33,3 +33,10 @@ jobs:
         run: node stockScan.js
         env:
           FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+
+      # tab Action: simulasi modal 1000 USD ngikutin hasil scan hari ini (hasil ke /action/live)
+      - name: Run action sim (live)
+        working-directory: scripts
+        run: node actionSim.js live
+        env:
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}

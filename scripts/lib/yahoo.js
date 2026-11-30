@@ -9,9 +9,18 @@ export async function fetchDaily(symbol, range = "1y") {
   const closes = result.indicators.quote[0].close;
   const opens = result.indicators.quote[0].open;
   const volumes = result.indicators.quote[0].volume;
+  const highs = result.indicators.quote[0].high;
+  const lows = result.indicators.quote[0].low;
   const timestamps = result.timestamp;
   return timestamps
-    .map((t, i) => ({ t, open: opens ? opens[i] : null, close: closes[i], volume: volumes ? volumes[i] : null }))
+    .map((t, i) => ({
+      t,
+      open: opens ? opens[i] : null,
+      high: highs ? highs[i] : null,
+      low: lows ? lows[i] : null,
+      close: closes[i],
+      volume: volumes ? volumes[i] : null
+    }))
     .filter(d => d.close !== null && d.close !== undefined);
 }
 
