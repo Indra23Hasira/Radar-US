@@ -211,4 +211,5 @@ Perbandingan ETF buat investasi jangka panjang: VTI, VEA, VWO (DCA di Pluang), V
 - Total return dihitung sendiri: dividen diinvestasikan ulang di tanggal ex-dividen setelah dipotong pajak (pilihan 0% / 15% W-8BEN / 30%). ETF akumulasi Irlandia gak kena pilihan ini karena pajaknya udah dipotong di dalam fund.
 - Semua ETF dipotong ke tanggal akhir yang sama (LSE & bursa AS bisa beda hari tutup).
 - Per ETF: return per tahun, total, turun maksimum, volatilitas, yield 12 bulan, biaya, dan simulasi DCA $100 tiap awal bulan.
-- Simulasi portofolio gabungan: Trio 60/30/10, VT saja, Trio + JEPQ 20%, Trio + VOO 20%, plus 1 portofolio kustom (porsi disimpan di browser). Modal $1000 rebalance tiap awal tahun + DCA $100/bulan sesuai porsi.
+- Portofolio saya: isi nominal per ETF → persen alokasi asli dihitung otomatis dan ikut disimulasikan bareng Trio 60/30/10, VT saja, Trio + JEPQ 20%, Trio + VOO 20% (modal $1000 rebalance tiap awal tahun + DCA $100/bulan). Nominal cuma disimpan di localStorage browser, gak ke Firestore.
+- Bandingkan dengan target: pilih salah satu alokasi di atas sebagai target → saran per ETF (tambah / sudah pas / tahan dulu / stop tambah) dan pembagian setoran bulan depan biar makin dekat ke target tanpa jual. VT dihitung sebagai VTI 60 / VEA 30 / VWO 10 kalau target gak pakai VT.
