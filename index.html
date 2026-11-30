@@ -365,6 +365,9 @@ a.act-ticker:hover { color: var(--accent); text-decoration: underline; }
 .etf-chip { background: transparent; border: 1px solid var(--border); color: var(--text-primary); font-family: var(--font-mono); font-size: 11px; padding: 3px 8px; border-radius: 12px; cursor: pointer; }
 .etf-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
 .etf-chip.off { color: var(--text-muted); opacity: 0.5; }
+.mix-inputs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mix-input { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); }
+.mix-input input { width: 100%; background: var(--panel-alt); border: 1px solid var(--border); color: var(--text-primary); border-radius: 6px; padding: 6px; font-family: var(--font-mono); font-size: 13px; }
 .etf-card { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .etf-card:last-of-type { border-bottom: none; }
 .etf-rank { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-right: 8px; }
@@ -657,6 +660,14 @@ footer { text-align: center; color: var(--text-muted); font-size: 11px; font-fam
         </div>
       </div>
       <div id="etfBody"><div class="watchlist-empty">memuat...</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Simulasi portofolio gabungan</span>
+        <span class="panel-weight">rebalance tahunan</span>
+      </div>
+      <div id="etfMix"><div class="watchlist-empty">-</div></div>
     </section>
 
     <section class="panel">
@@ -1695,6 +1706,120 @@ function etfMultiChart(container, series, startDay, endDay) {
   hit.addEventListener("touchend", leave);
 }
 
+// ---------- simulasi portofolio gabungan (pakai periode & pajak yang sama dengan tab ETF) ----------
+const MIX_PRESETS = [
+  { key: "trio", label: "Trio 60/30/10", color: "#2DD4BF", w: { VTI: 60, VEA: 30, VWO: 10 } },
+  { key: "vt", label: "VT saja", color: "#FBBF24", w: { VT: 100 } },
+  { key: "trioJepq", label: "Trio + JEPQ 20%", color: "#A78BFA", w: { VTI: 48, VEA: 24, VWO: 8, JEPQ: 20 } },
+  { key: "trioVoo", label: "Trio + VOO 20%", color: "#94A3B8", w: { VTI: 48, VEA: 24, VWO: 8, VOO: 20 } }
+];
+const mixState = { custom: { VTI: 50, VEA: 25, VWO: 10, JEPQ: 15 } };
+try { const c = JSON.parse(localStorage.getItem("radarUsMix") || "null"); if (c && typeof c === "object") mixState.custom = c; } catch (e) {}
+
+// nilai indeks total return ETF di hari `day` (pakai hari bursa terakhir ≤ day)
+function makeLookup(e, tr) {
+  let p = 0;
+  return day => { while (p < e.d.length - 1 && e.d[p + 1] <= day) p++; return e.d[p] <= day ? tr[p] : null; };
+}
+
+// porsi tetap, modal $1000 di awal, rebalance balik ke porsi target tiap awal tahun kalender.
+// DCA: $100 tiap bulan dibagi sesuai porsi, gak ada rebalance (cuma setoran baru).
+function simulateMix(weights, ctx) {
+  const keys = Object.keys(weights).filter(k => weights[k] > 0);
+  const sumW = keys.reduce((s, k) => s + weights[k], 0);
+  if (!keys.length || !sumW) return null;
+  for (const k of keys) {
+    const e = ctx.data.etfs[k];
+    if (!e || e.d[0] > ctx.startDay + 7) return { missing: k };
+  }
+  const grid = ctx.grid.filter(d => d >= ctx.startDay && d <= ctx.endDay);
+  const look = {}; keys.forEach(k => { look[k] = makeLookup(ctx.data.etfs[k], ctx.trOf(k)); });
+  const w = Object.fromEntries(keys.map(k => [k, weights[k] / sumW]));
+  let units = null, lastYear = null, lastMonth = null, dcaUnits = Object.fromEntries(keys.map(k => [k, 0])), invested = 0;
+  const pts = [];
+  let peak = -Infinity, mdd = 0, sum = 0, sq = 0, m = 0, prev = null;
+  for (const d of grid) {
+    const px = {}; let okDay = true;
+    for (const k of keys) { px[k] = look[k](d); if (!(px[k] > 0)) okDay = false; }
+    if (!okDay) continue;
+    const ymd = dayToDate(d), yr = ymd.slice(0, 4), mo = ymd.slice(0, 7);
+    let val;
+    if (!units) {
+      units = Object.fromEntries(keys.map(k => [k, (1000 * w[k]) / px[k]]));
+      val = 1000; lastYear = yr;
+    } else {
+      val = keys.reduce((s, k) => s + units[k] * px[k], 0);
+      if (yr !== lastYear) { units = Object.fromEntries(keys.map(k => [k, (val * w[k]) / px[k]])); lastYear = yr; }
+    }
+    if (mo !== lastMonth) { keys.forEach(k => { dcaUnits[k] += (100 * w[k]) / px[k]; }); invested += 100; lastMonth = mo; }
+    pts.push([d, val]);
+    peak = Math.max(peak, val); mdd = Math.min(mdd, val / peak - 1);
+    if (prev) { const r = Math.log(val / prev); sum += r; sq += r * r; m++; }
+    prev = val;
+    var lastPx = px;
+  }
+  if (pts.length < 2) return null;
+  const days = pts[pts.length - 1][0] - pts[0][0];
+  const total = pts[pts.length - 1][1] / 1000 - 1;
+  const mu = sum / m;
+  return {
+    pts,
+    total,
+    cagr: days >= 360 ? Math.pow(1 + total, 365.25 / days) - 1 : null,
+    mdd,
+    vol: Math.sqrt(Math.max(0, sq / m - mu * mu)) * Math.sqrt(252),
+    dca: { invested, value: keys.reduce((s, k) => s + dcaUnits[k] * lastPx[k], 0) }
+  };
+}
+
+function renderMix(ctx) {
+  const el = document.getElementById("etfMix");
+  if (!el) return;
+  const custom = { key: "custom", label: "Kustom", color: "#F472B6", w: mixState.custom };
+  const all = [...MIX_PRESETS, custom].map(p => ({ ...p, res: simulateMix(p.w, ctx) }));
+  const ok = all.filter(p => p.res && !p.res.missing);
+  const missing = all.filter(p => p.res?.missing);
+  const thinned = ok.map(p => {
+    const step = Math.max(1, Math.floor(p.res.pts.length / 400));
+    const pts = p.res.pts.filter((_, i) => i % step === 0);
+    pts.push(p.res.pts[p.res.pts.length - 1]);
+    return { key: p.label, color: p.color, pts };
+  });
+  const sumCustom = Object.values(mixState.custom).reduce((s, v) => s + (Number(v) || 0), 0);
+  const descr = w => Object.entries(w).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}%`).join(" · ");
+
+  el.innerHTML = `
+    <div class="bt-hint">
+      Modal $1.000 dibagi sesuai porsi, dirapikan balik ke porsi awal tiap awal tahun. Baris DCA = setor $100 tiap bulan dibagi sesuai porsi.
+      Periode &amp; pajak dividen ikut pilihan di atas.
+    </div>
+    <div class="act-chart-wrap" id="mixChart"></div>
+    <table class="act-table" style="margin-top:10px">
+      <thead><tr><th>Portofolio</th><th>Return/thn</th><th>Turun max</th><th>Volatilitas</th><th>DCA $100/bln</th></tr></thead>
+      <tbody>${ok.sort((a, b) => (b.res.cagr ?? -9) - (a.res.cagr ?? -9)).map(p => `
+        <tr style="cursor:default"><td><span style="color:${p.color}">●</span> ${p.label}<div class="act-row-sub" style="margin-top:1px">${descr(p.w)}</div></td>
+        <td class="${pctClass(p.res.cagr)}">${pct1(p.res.cagr)}</td>
+        <td class="trend-down">${pct1(p.res.mdd)}</td>
+        <td>${pctPlain(p.res.vol)}</td>
+        <td>${fmtUsd(p.res.dca.value)}<div class="act-row-sub" style="margin-top:1px">setor ${fmtUsd(p.res.dca.invested)}</div></td></tr>`).join("")}
+      </tbody>
+    </table>
+    ${missing.length ? `<div class="bt-hint" style="margin-top:8px">Gak bisa dihitung di periode ini (histori ETF-nya belum cukup): ${missing.map(p => `${p.label} (${p.res.missing})`).join(", ")}. Pilih periode lebih pendek.</div>` : ""}
+    <div class="backtest-section-label">Atur portofolio kustom (%)</div>
+    <div class="mix-inputs">
+      ${ctx.data.order.map(k => `<label class="mix-input"><span>${k}</span><input type="number" min="0" max="100" step="5" inputmode="numeric" data-k="${k}" value="${mixState.custom[k] ?? 0}"></label>`).join("")}
+    </div>
+    <div class="bt-hint ${sumCustom === 100 ? "" : "trend-down"}" style="margin-top:6px">Total ${sumCustom}%${sumCustom === 100 ? "" : " - gak harus pas 100, porsinya otomatis disesuaikan proporsional"}</div>`;
+
+  etfMultiChart(document.getElementById("mixChart"), thinned, ctx.startDay, ctx.endDay);
+  el.querySelectorAll(".mix-input input").forEach(inp => inp.addEventListener("change", () => {
+    const v = Math.max(0, Math.min(100, Number(inp.value) || 0));
+    if (v) mixState.custom[inp.dataset.k] = v; else delete mixState.custom[inp.dataset.k];
+    try { localStorage.setItem("radarUsMix", JSON.stringify(mixState.custom)); } catch (e) {}
+    renderEtf();
+  }));
+}
+
 function renderEtf() {
   const set = (id, attr, val) => document.querySelectorAll(`#${id} .bt-tab`).forEach(b => b.classList.toggle("active", b.dataset[attr] === val));
   set("etfYearTabs", "years", etfState.years);
@@ -1769,6 +1894,14 @@ function renderEtf() {
     etfState.hidden.has(k) ? etfState.hidden.delete(k) : etfState.hidden.add(k);
     saveEtfState(); renderEtf();
   }));
+
+  // simulasi portofolio gabungan - pakai kalender bursa AS (VTI) sebagai grid
+  const trCache = {};
+  renderMix({
+    data, startDay, endDay,
+    grid: (data.etfs.VTI || list[0]).d,
+    trOf: k => (trCache[k] ||= etfTotalReturn(data.etfs[k], data.etfs[k].div.length ? tax : 0))
+  });
 
   // ---------- ringkasan otomatis dari angka periode ini ----------
   const by = Object.fromEntries(ok.map(r => [r.e.key, r]));
