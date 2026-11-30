@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Personal-use app: cuma pemilik yang boleh baca/tulis.
+// Berlaku sama baik login lewat Google atau email+password,
+// karena begitu password di-link ke akun Google, keduanya share UID & email yang sama.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email == "indraanggriawan17@gmail.com";
+    }
+
+    match /{document=**} {
+      allow read, write: if isOwner();
+    }
+  }
+}
