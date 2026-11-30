@@ -1807,7 +1807,12 @@ document.querySelectorAll("#etfTaxTabs .bt-tab").forEach(b => b.addEventListener
 async function loadEtf() {
   try {
     const snap = await db.collection("etf").doc("latest").get();
-    etfState.data = snap.exists ? snap.data() : null;
+    const raw = snap.exists ? snap.data() : null;
+    if (raw?.etfs) {
+      // deret harga disimpan sebagai string JSON (lihat etfScan.js)
+      Object.values(raw.etfs).forEach(e => { if (typeof e.series === "string") Object.assign(e, JSON.parse(e.series)); delete e.series; });
+    }
+    etfState.data = raw;
   } catch (err) {
     console.error("Gagal load data ETF:", err);
   }

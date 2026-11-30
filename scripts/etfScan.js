@@ -55,7 +55,10 @@ async function main() {
   for (const e of ETFS) {
     try {
       const data = await fetchEtf(e.yahoo);
-      out[e.key] = { ...e, ...data };
+      // deret harga disimpan sebagai 1 string JSON: array angka ribuan elemen bikin Firestore
+      // nolak dokumen ("too many index entries"), string cuma dihitung 1 entri index
+      const { d, c, div, ...meta } = data;
+      out[e.key] = { ...e, ...meta, series: JSON.stringify({ d, c, div }) };
       console.log(`${e.key.padEnd(5)} ${data.d.length} hari, ${data.div.length / 2} dividen, ${data.currency} ${data.exchange}`);
     } catch (err) {
       console.error(`${e.key} gagal:`, err.message);
