@@ -130,7 +130,8 @@ body {
 main { max-width: 640px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }
 
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
-.panel-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+.panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.panel-head .panel-weight { text-align: right; }
 .panel-title { font-weight: 600; font-size: 14px; }
 .panel-weight { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
 
@@ -466,6 +467,48 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   font-size: 13px; color: var(--text-secondary);
 }
 .inline-form { display: flex; gap: 8px; }
+
+/* ============================================================================
+   LAYAR LEBAR (laptop/desktop ≥1100px): tiap tab jadi dashboard 1 layar,
+   panel disusun per kolom & scroll sendiri-sendiri. HP tetap memanjang.
+   ============================================================================ */
+@media (min-width: 1100px) {
+  body { padding-bottom: 0; }
+  main { max-width: none; height: calc(100vh - 63px); padding: 10px 14px 12px; gap: 10px; }
+  main[hidden] { display: none !important; }
+  footer { display: none; }
+  .app-tabs { flex: 0 0 auto; }
+  .app-tab { flex: 0 0 130px; padding: 7px 10px; }
+  .tab-pane { flex: 1; min-height: 0; display: grid; gap: 10px; }
+  .tab-pane > .panel { min-height: 0; overflow: auto; padding: 0 14px 14px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .tab-pane > .panel > .panel-head { position: sticky; top: 0; z-index: 3; background: var(--panel); padding: 12px 0 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+  #paneRadar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "regime ranking backtest" "sector ranking backtest" "watch ranking history";
+  }
+  #paneAction {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "sim pos trades" "sim cmp trades";
+  }
+  #paneEtf {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.25fr) minmax(0, 0.8fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "etflist mix sum";
+  }
+  .a-regime { grid-area: regime; } .a-sector { grid-area: sector; } .a-ranking { grid-area: ranking; }
+  .a-backtest { grid-area: backtest; } .a-history { grid-area: history; } .a-watch { grid-area: watch; }
+  .a-sim { grid-area: sim; } .a-pos { grid-area: pos; } .a-cmp { grid-area: cmp; } .a-trades { grid-area: trades; }
+  .a-etflist { grid-area: etflist; } .a-mix { grid-area: mix; } .a-sum { grid-area: sum; }
+  .act-stats { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 1100px) and (max-height: 700px) {
+  /* layar pendek: biarin halaman scroll biasa daripada panel kegencet */
+  main { height: auto; }
+  .tab-pane > .panel { max-height: 80vh; }
+}
 </style>
 </head>
 <body>
@@ -525,7 +568,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   <div class="tab-pane" id="paneRadar">
 
   <!-- LAYER 1: MARKET REGIME -->
-  <section class="panel">
+  <section class="panel a-regime">
     <div class="panel-head">
       <span class="panel-title">Market regime</span>
       <span class="panel-weight" id="breadthSource">bobot 15%</span>
@@ -539,7 +582,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   </section>
 
   <!-- LAYER 2: SECTOR ROTATION -->
-  <section class="panel">
+  <section class="panel a-sector">
     <div class="panel-head">
       <span class="panel-title">Sector rotation</span>
       <span class="panel-weight">bobot 25%</span>
@@ -551,7 +594,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   </section>
 
   <!-- LAYER 4: STOCK RANKING (composite score) -->
-  <section class="panel">
+  <section class="panel a-ranking">
     <div class="panel-head">
       <span class="panel-title">Stock ranking</span>
       <span class="panel-weight">composite score · formula v2</span>
@@ -562,7 +605,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   </section>
 
   <!-- BACKTEST -->
-  <section class="panel">
+  <section class="panel a-backtest">
     <div class="panel-head">
       <span class="panel-title">Backtest</span>
       <span class="panel-weight" id="backtestMeta">belum ada data</span>
@@ -573,7 +616,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   </section>
 
   <!-- UJI HISTORIS -->
-  <section class="panel">
+  <section class="panel a-history">
     <div class="panel-head">
       <span class="panel-title">Uji historis</span>
       <span class="panel-weight" id="historyMeta">belum ada data</span>
@@ -584,7 +627,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   </section>
 
   <!-- WATCHLIST -->
-  <section class="panel">
+  <section class="panel a-watch">
     <div class="panel-head">
       <span class="panel-title">Watchlist</span>
       <span class="panel-weight" id="watchlistCount">0 saham</span>
@@ -599,7 +642,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   <!-- ================= TAB ACTION ================= -->
   <div class="tab-pane" id="paneAction" hidden>
 
-    <section class="panel">
+    <section class="panel a-sim">
       <div class="panel-head">
         <span class="panel-title">Simulasi modal</span>
         <span class="panel-weight" id="actMeta">belum ada data</span>
@@ -632,7 +675,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel a-pos">
       <div class="panel-head">
         <span class="panel-title">Posisi sekarang</span>
         <span class="panel-weight" id="actOpenMeta"></span>
@@ -640,7 +683,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       <div id="actOpen"><div class="watchlist-empty">-</div></div>
     </section>
 
-    <section class="panel">
+    <section class="panel a-cmp">
       <div class="panel-head">
         <span class="panel-title">Perbandingan strategi</span>
         <span class="panel-weight" id="actCompareMeta"></span>
@@ -648,7 +691,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       <div id="actCompare"><div class="watchlist-empty">-</div></div>
     </section>
 
-    <section class="panel">
+    <section class="panel a-trades">
       <div class="panel-head">
         <span class="panel-title">Riwayat transaksi</span>
         <span class="panel-weight" id="actTradesMeta"></span>
@@ -661,7 +704,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   <!-- ================= TAB ETF ================= -->
   <div class="tab-pane" id="paneEtf" hidden>
 
-    <section class="panel">
+    <section class="panel a-etflist">
       <div class="panel-head">
         <span class="panel-title">Perbandingan ETF</span>
         <span class="panel-weight" id="etfMeta">belum ada data</span>
@@ -688,7 +731,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       <div id="etfBody"><div class="watchlist-empty">memuat...</div></div>
     </section>
 
-    <section class="panel">
+    <section class="panel a-mix">
       <div class="panel-head">
         <span class="panel-title">Portofolio saya &amp; simulasi gabungan</span>
         <span class="panel-weight">alokasi asli vs target</span>
@@ -696,7 +739,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       <div id="etfMix"><div class="watchlist-empty">-</div></div>
     </section>
 
-    <section class="panel">
+    <section class="panel a-sum">
       <div class="panel-head">
         <span class="panel-title">Ringkasan</span>
         <span class="panel-weight">dihitung dari periode &amp; pajak yang dipilih</span>
@@ -1420,7 +1463,25 @@ function showPane(id) {
   document.querySelectorAll(".app-tab").forEach(b => b.classList.toggle("active", b.dataset.pane === id));
   document.querySelectorAll(".tab-pane").forEach(p => { p.hidden = p.id !== id; });
   try { localStorage.setItem("radarUsPane", id); } catch (e) {}
+  redrawCharts();
 }
+// grafik digambar sesuai lebar panel, jadi perlu digambar ulang kalau lebarnya berubah
+function redrawCharts() {
+  try {
+    if (id_visible("paneAction") && actState.data && (actState.data.live || actState.data.history)) renderAction();
+    if (id_visible("paneEtf") && etfState.data) renderEtf();
+  } catch (e) { /* data belum dimuat waktu halaman baru dibuka - nanti digambar saat load */ }
+}
+function id_visible(id) { const el = document.getElementById(id); return el && !el.hidden; }
+let resizeTimer = null, lastWidth = window.innerWidth;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (Math.abs(window.innerWidth - lastWidth) < 40) return;
+    lastWidth = window.innerWidth;
+    redrawCharts();
+  }, 250);
+});
 document.querySelectorAll(".app-tab").forEach(b => b.addEventListener("click", () => showPane(b.dataset.pane)));
 try { const saved = localStorage.getItem("radarUsPane"); if (saved && document.getElementById(saved)) showPane(saved); } catch (e) {}
 
@@ -1455,7 +1516,7 @@ function syncActTabs() {
 
 // ---------- grafik modal vs SPY (SVG, tanpa library) ----------
 function equityChart(container, dates, eq, spy, capital) {
-  const W = Math.max(300, Math.round(container.clientWidth || 600)), H = 220, padL = 46, padR = 8, padT = 10, padB = 22;
+  const W = Math.max(300, Math.round(container.clientWidth || 600)), H = window.innerWidth >= 1100 ? 300 : 220, padL = 46, padR = 8, padT = 10, padB = 22;
   const all = eq.concat(spy).filter(v => v != null);
   let lo = Math.min(capital, ...all), hi = Math.max(capital, ...all);
   const span = hi - lo || 1; lo -= span * 0.05; hi += span * 0.05;
@@ -1692,7 +1753,7 @@ function etfStats(e, tr, startDay, endDay) {
 }
 
 function etfMultiChart(container, series, startDay, endDay) {
-  const W = Math.max(300, Math.round(container.clientWidth || 600)), H = 240, padL = 46, padR = 8, padT = 10, padB = 22;
+  const W = Math.max(300, Math.round(container.clientWidth || 600)), H = window.innerWidth >= 1100 ? 260 : 240, padL = 46, padR = 8, padT = 10, padB = 22;
   const vals = series.flatMap(s => s.pts.map(p => p[1]));
   if (!vals.length) { container.innerHTML = `<div class="watchlist-empty">pilih minimal 1 ETF</div>`; return; }
   let lo = Math.min(1000, ...vals), hi = Math.max(1000, ...vals);
