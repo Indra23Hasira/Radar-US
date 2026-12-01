@@ -2113,16 +2113,19 @@ function renderEtf() {
   if (by.VOO && (by.CSPX || by.VUAA)) {
     const u = by.CSPX || by.VUAA;
     const diff = u.st.cagr - by.VOO.st.cagr;
-    const why = Math.abs(diff) < 0.001
-      ? "praktis sama, karena pajak 15% di dalam fund Irlandia setara dengan pajak 15% yang kamu bayar sendiri lewat W-8BEN. Kelebihan versi Irlandia lebih ke hal lain: dividen otomatis diinvestasikan ulang tanpa repot, dan umumnya gak kena aturan pajak warisan AS."
-      : diff > 0
-        ? `${u.e.key} unggul ${pct1(diff)}/thn, terutama karena pajak dividen di fund Irlandia (15%) lebih ringan dari pajak ${Math.round(tax * 100)}% yang dipilih.`
-        : `VOO unggul ${pct1(-diff)}/thn di pilihan pajak ini.`;
+    const diffTxt = Math.abs(diff) < 0.0005 ? "selisihnya kurang dari 0,05%/thn" : `${diff > 0 ? u.e.key : "VOO"} unggul ${pct1(Math.abs(diff))}/thn`;
+    const why = tax >= 0.29
+      ? `${diffTxt}. Dengan pajak 30%, VOO kena potongan dividen 2x lebih besar dari fund Irlandia (15%), tapi karena dividen S&amp;P 500 cuma sekitar 1%/thn, bedanya tetap kecil (kira-kira 0,15%/thn), dan makin terasa kalau dana makin besar dan makin lama.`
+      : tax >= 0.14
+        ? `${diffTxt}, praktis sama: pajak 15% di dalam fund Irlandia setara dengan pajak 15% yang kamu bayar sendiri lewat W-8BEN. Selisih kecil yang tersisa datang dari biaya (0,07% vs 0,03%/thn) dan beda jam tutup bursa London vs AS. Kelebihan versi Irlandia lebih ke hal lain: dividen otomatis diinvestasikan ulang tanpa repot, dan umumnya gak kena aturan pajak warisan AS.`
+        : `${diffTxt}. Tanpa pajak dividen, VOO sedikit diuntungkan karena fund Irlandia tetap kena pajak 15% di dalam fund-nya.`;
     lines.push(`Indeks sama (S&amp;P 500): ${u.e.key} ${pct1(u.st.cagr)}/thn vs VOO ${pct1(by.VOO.st.cagr)}/thn dengan pajak dividen ${Math.round(tax * 100)}%: ${why}`);
   }
   if (by.JEPQ) {
     const j0 = etfStats(by.JEPQ.e, etfTotalReturn(by.JEPQ.e, 0), startDay, endDay);
-    lines.push(`JEPQ: yield ${pctPlain(by.JEPQ.st.yieldTtm)} setahun, jadi pajak dividen makan banyak (tanpa pajak ${pct1(j0.cagr)}/thn → dengan pajak ${Math.round(tax * 100)}% ${pct1(by.JEPQ.st.cagr)}/thn). Cocok buat cari penghasilan rutin, bukan buat tumbuh paling cepat.`);
+    const jTax = tax > 0 ? tax : 0.15;
+    const jT = tax > 0 ? by.JEPQ.st : etfStats(by.JEPQ.e, etfTotalReturn(by.JEPQ.e, jTax), startDay, endDay);
+    lines.push(`JEPQ: yield ${pctPlain(by.JEPQ.st.yieldTtm)} setahun, jadi pajak dividen makan banyak (tanpa pajak ${pct1(j0.cagr)}/thn → dengan pajak ${Math.round(jTax * 100)}% ${pct1(jT.cagr)}/thn). Cocok buat cari penghasilan rutin, bukan buat tumbuh paling cepat.`);
   } else {
     const j = list.find(e => e.key === "JEPQ");
     if (j) lines.push(`JEPQ baru ada sejak ${fmtDateShort(dayToDate(j.d[0]))}, jadi gak muncul di periode ${years} tahun. Pilih 1 atau 3 tahun buat bandingin.`);
