@@ -1805,14 +1805,42 @@ const MIX_PRESETS = [
   { key: "trioVoo", label: "Trio + VOO 20%", color: "VOO", w: { VTI: 48, VEA: 24, VWO: 8, VOO: 20 } }
 ];
 // nominal investasi asli: cuma disimpan di browser ini (localStorage), gak dikirim ke Firestore
-const mixState = { amounts: {}, target: "trio", dca: 0 };
+const mixState = { amounts: {}, target: "trio", dca: 0, cur: "USD" };
 try {
   const c = JSON.parse(localStorage.getItem("radarUsMyPortfolio") || "null");
-  if (c && typeof c === "object") Object.assign(mixState, c);
+  if (c && typeof c === "object") {
+    Object.assign(mixState, c);
+    // versi lama nyimpen angka tanpa desimal (1.087,47 kebaca 108747) - isian lama dibuang biar gak salah
+    if (!c.cur) { mixState.amounts = {}; mixState.dca = 0; mixState.cur = "USD"; }
+  }
 } catch (e) {}
 const saveMix = () => { try { localStorage.setItem("radarUsMyPortfolio", JSON.stringify(mixState)); } catch (e) {} };
-const fmtRp = v => "Rp" + Math.round(v || 0).toLocaleString("id-ID");
-const parseRp = s => Number(String(s || "").replace(/[^\d]/g, "")) || 0;
+const isUsd = () => mixState.cur === "USD";
+// format angka: USD 2 desimal ($1.087,47), rupiah bulat (Rp1.000.000) - gaya Indonesia
+const fmtAmt = v => isUsd()
+  ? "$" + Number(v || 0).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  : "Rp" + Math.round(v || 0).toLocaleString("id-ID");
+const fmtInput = v => (!v ? "" : isUsd()
+  ? Number(v).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  : Math.round(v).toLocaleString("id-ID"));
+// baca angka: terima "1.087,47" (gaya Indonesia), "1087.47" / "1,087.47" (gaya AS), "5.000.000", "$1.087,47"
+function parseAmount(s) {
+  let t = String(s || "").replace(/[^\d.,]/g, "");
+  if (!t) return 0;
+  const lastDot = t.lastIndexOf("."), lastComma = t.lastIndexOf(",");
+  if (lastDot >= 0 && lastComma >= 0) {
+    // dua-duanya ada: yang paling belakang = desimal
+    t = lastComma > lastDot ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  } else if (lastComma >= 0) {
+    t = (t.match(/,/g).length === 1 ? t.replace(",", ".") : t.replace(/,/g, ""));   // koma tunggal = desimal
+  } else if (lastDot >= 0) {
+    const dots = t.match(/\./g).length;
+    const after = t.length - lastDot - 1;
+    if (dots > 1 || after === 3) t = t.replace(/\./g, "");                       // 5.000.000 / 5.000 = ribuan
+  }
+  const n = Number(t);
+  return isFinite(n) && n > 0 ? n : 0;
+}
 const pct0 = v => `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`;
 
 // nilai indeks total return ETF di hari `day` (pakai hari bursa terakhir ≤ day)
@@ -1900,8 +1928,8 @@ function allocationGap(amounts, target, dca) {
     let action;
     if (!tgt && (eff[k] || 0) > 0) action = { cls: "trend-down", text: "Stop tambah" };
     else if (Math.abs(cur - tgt) <= 0.02) action = { cls: "trend-flat", text: "Sudah pas" };
-    else if (diffAmt > 0) action = { cls: "trend-up", text: `Tambah ±${fmtRp(diffAmt)}` };
-    else action = { cls: "trend-down", text: `Tahan dulu (lebih ${fmtRp(-diffAmt)})` };
+    else if (diffAmt > 0) action = { cls: "trend-up", text: `Tambah ±${fmtAmt(diffAmt)}` };
+    else action = { cls: "trend-down", text: `Tahan dulu (lebih ${fmtAmt(-diffAmt)})` };
     return { k, cur, tgt, have: eff[k] || 0, action, split: split[k] };
   }).sort((a, b) => b.tgt - a.tgt || b.cur - a.cur);
   return { rows, total, vtSplit };
@@ -1927,13 +1955,20 @@ function renderMix(ctx) {
   const gap = myTotal ? allocationGap(amounts, target, mixState.dca) : null;
 
   el.innerHTML = `
-    <div class="backtest-section-label" style="margin-top:0">1. Portofolio saya - isi nominal yang udah diinvestasikan</div>
+    <div class="backtest-section-label" style="margin-top:0">1. Portofolio saya - isi nilai sekarang per ETF</div>
+    <div class="act-control-row" style="margin-bottom:8px">
+      <span class="act-control-label">Mata uang</span>
+      <div class="bt-tabs" id="mixCurTabs" style="margin-bottom:0">
+        <button class="bt-tab${isUsd() ? " active" : ""}" data-cur="USD">USD</button>
+        <button class="bt-tab${isUsd() ? "" : " active"}" data-cur="IDR">Rupiah</button>
+      </div>
+    </div>
     <div class="mix-inputs">
       ${ctx.data.order.map(k => `<label class="mix-input"><span>${k}</span>
-        <input type="text" inputmode="numeric" data-k="${k}" placeholder="0" value="${amounts[k] ? Number(amounts[k]).toLocaleString("id-ID") : ""}">
+        <input type="text" inputmode="decimal" data-k="${k}" placeholder="0" value="${fmtInput(amounts[k])}">
         <span class="mix-pct">${amounts[k] ? pct0(amounts[k] / myTotal) : "-"}</span></label>`).join("")}
     </div>
-    <div class="bt-hint" style="margin-top:6px">Total ${fmtRp(myTotal)} · boleh pakai rupiah atau nilai sekarang, yang penting satuannya sama. Cuma disimpan di browser ini.</div>
+    <div class="bt-hint" style="margin-top:6px">Total ${fmtAmt(myTotal)} · desimal boleh pakai koma (1.087,47) atau titik (1087.47). Sebaiknya isi <b>nilai sekarang</b> (kolom "Nilai" di portofolio), bukan modal awal. Cuma disimpan di browser ini.</div>
 
     <div class="backtest-section-label">2. Hasil historis: portofolio saya vs alokasi lain</div>
     <div class="bt-hint">Modal $1.000 dibagi sesuai porsi, dirapikan balik ke porsi awal tiap awal tahun. DCA = setor $100 tiap bulan sesuai porsi. Periode &amp; pajak dividen ikut pilihan di atas.</div>
@@ -1960,22 +1995,26 @@ function renderMix(ctx) {
       ${gap.vtSplit ? `<div class="bt-hint" style="margin-top:6px">VT dihitung sebagai VTI 60% · VEA 30% · VWO 10% karena isinya memang itu.</div>` : ""}
       <div class="mix-dca">
         <label class="mix-input"><span>Setoran bulan depan</span>
-          <input type="text" inputmode="numeric" id="mixDcaInput" placeholder="misal 1.000.000" value="${mixState.dca ? Number(mixState.dca).toLocaleString("id-ID") : ""}"></label>
+          <input type="text" inputmode="decimal" id="mixDcaInput" placeholder="${isUsd() ? "misal 100" : "misal 1.000.000"}" value="${fmtInput(mixState.dca)}"></label>
       </div>
       ${mixState.dca ? `<div class="act-plan">
-        <div class="backtest-section-label" style="margin-top:0">Pembagian setoran ${fmtRp(mixState.dca)} biar makin dekat ke target (tanpa jual apa pun)</div>
-        ${gap.rows.filter(r => r.split >= 1).map(r => `<div class="act-row-head act-row-sub" style="font-size:12px"><span>${r.k}</span><span>${fmtRp(r.split)}</span></div>`).join("") || `<div class="act-row-sub">-</div>`}
+        <div class="backtest-section-label" style="margin-top:0">Pembagian setoran ${fmtAmt(mixState.dca)} biar makin dekat ke target (tanpa jual apa pun)</div>
+        ${gap.rows.filter(r => r.split >= 1).map(r => `<div class="act-row-head act-row-sub" style="font-size:12px"><span>${r.k}</span><span>${fmtAmt(r.split)}</span></div>`).join("") || `<div class="act-row-sub">-</div>`}
       </div>` : ""}`}
     <div class="bt-hint" style="margin-top:8px">Target di sini cuma patokan alokasi, bukan jaminan hasil. Hasil historis tiap alokasi di tabel bagian 2 bisa beda di masa depan.</div>`;
 
   etfMultiChart(document.getElementById("mixChart"), lines, ctx.startDay, ctx.endDay);
   el.querySelectorAll(".mix-inputs input").forEach(inp => inp.addEventListener("change", () => {
-    const v = parseRp(inp.value);
+    const v = parseAmount(inp.value);
     if (v) mixState.amounts[inp.dataset.k] = v; else delete mixState.amounts[inp.dataset.k];
     saveMix(); renderEtf();
   }));
+  el.querySelectorAll("#mixCurTabs .bt-tab").forEach(b => b.addEventListener("click", () => {
+    if (mixState.cur === b.dataset.cur) return;
+    mixState.cur = b.dataset.cur; saveMix(); renderEtf();
+  }));
   el.querySelectorAll("#mixTargetTabs .bt-tab").forEach(b => b.addEventListener("click", () => { mixState.target = b.dataset.t; saveMix(); renderEtf(); }));
-  document.getElementById("mixDcaInput")?.addEventListener("change", e => { mixState.dca = parseRp(e.target.value); saveMix(); renderEtf(); });
+  document.getElementById("mixDcaInput")?.addEventListener("change", e => { mixState.dca = parseAmount(e.target.value); saveMix(); renderEtf(); });
 }
 
 function renderEtf() {
