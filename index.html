@@ -329,6 +329,9 @@ a.stock-row-ticker:hover { color: var(--accent); text-decoration: underline; }
 .bt-factor { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .bt-factor-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
 .bt-factor-spread { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+.wf-box { padding: 4px 0 10px; border-bottom: 2px solid var(--border); margin-bottom: 6px; }
+.wf-verdict { font-size: 12.5px; line-height: 1.55; padding: 8px 10px; border-radius: 6px; background: var(--panel-alt); border: 1px solid var(--border); margin: 6px 0; }
+.wf-chart { width: 100%; height: auto; display: block; margin: 6px 0 2px; }
 .bt-hist-line { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
 .bt-factor-n { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); margin-left: 4px; }
 .bt-q-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
@@ -664,6 +667,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       <span class="panel-title">Uji historis</span>
       <span class="panel-weight" id="historyMeta">belum ada data</span>
     </div>
+    <div id="wfBody"></div>
     <div id="historyBody">
       <div class="watchlist-empty">belum ada hasil uji historis - jalan bareng workflow Backtest tiap Minggu, atau trigger manual</div>
     </div>
@@ -2341,6 +2345,9 @@ async function loadDashboard() {
 
     const historySnap = await db.collection("backtest").doc("history").get();
     renderHistoryPanel(historySnap.exists ? historySnap.data() : null);
+
+    const wfSnap = await db.collection("backtest").doc("walkForward").get();
+    renderWalkForward(wfSnap.exists ? wfSnap.data() : null);
   } catch (err) {
     console.error("Gagal load dashboard:", err);
     document.getElementById("lastScan").textContent = "gagal load data";
@@ -2678,6 +2685,84 @@ function renderOpt(ctx) {
     <div class="bt-hint">Ketiga alokasi ini otomatis masuk ke pilihan <b>target</b> di panel "Portofolio saya" (bagian 2 &amp; 3), jadi bisa langsung dibandingkan dan dipakai buat bagi setoran. Return di tabel ini = rata-rata aritmetika tahunan (bukan CAGR), dihitung dari masa lalu; bukan saran beli.</div>`;
   bind();
   return pre.map(p => ({ key: p.key, label: p.label, color: p.color, w: p.w }));
+}
+
+// ---------- WALK-FORWARD (/backtest/walkForward, dari scripts/walkForward.js) ----------
+// Sinyal dipilih tiap kuartal HANYA dari data sebelumnya, lalu dinilai di kuartal itu.
+function renderWalkForward(d) {
+  const el = document.getElementById("wfBody");
+  if (!el) return;
+  if (!d || !d.oos) { el.innerHTML = ""; return; }
+  const f3 = v => (v == null ? "-" : `${v > 0 ? "+" : ""}${Number(v).toFixed(2)}%`);
+  const yr = v => (v == null ? "-" : `${v > 0 ? "+" : ""}${(v * 52).toFixed(0)}%/thn`);
+  const row = (label, x, note = "") => !x ? "" : `
+    <div class="bt-factor">
+      <div class="bt-factor-head"><span>${label}</span>
+        <span class="bt-factor-spread"><span class="${pctClass(x.edge)}">${f3(x.edge)}</span>/minggu · ${tVerdict(x.t)}</span></div>
+      <div class="bt-hist-line">±${yr(x.edge)} di atas rata-rata saham (sebelum biaya) · vs SPY ${f3(x.vsSpy)}/mgg · menang ${x.hit}% minggu · t ${x.t ?? "-"}${note}</div>
+    </div>`;
+  const C = d.candidates || {};
+  const lbl = k => C[k]?.label || k;
+
+  // grafik kumulatif edge OOS
+  const cur = d.curve || [], curT = d.byT?.curve || [];
+  let chart = "";
+  if (cur.length > 2) {
+    const W = 560, Hh = 150, L = 36, R = 8, T = 8, B = 18;
+    const vals = [0, ...cur.flatMap(c => [c[1], c[2]]), ...curT.map(c => c[1])];
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    const X = i => L + (i / (cur.length - 1)) * (W - L - R), Y = v => T + ((hi - v) / ((hi - lo) || 1)) * (Hh - T - B);
+    const path = (arr, k) => arr.map((c, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(c[k]).toFixed(1)}`).join("");
+    chart = `<svg class="wf-chart" viewBox="0 0 ${W} ${Hh}">
+      <line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-dasharray="2 4"/>
+      ${[lo, hi].map(v => `<text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end" font-size="10" fill="var(--text-muted)" font-family="JetBrains Mono, monospace">${v.toFixed(0)}</text>`).join("")}
+      <text x="${L}" y="${Hh - 4}" font-size="10" fill="var(--text-muted)">${fmtDateShort(cur[0][0])}</text>
+      <text x="${W - R}" y="${Hh - 4}" text-anchor="end" font-size="10" fill="var(--text-muted)">${fmtDateShort(cur[cur.length - 1][0])}</text>
+      <path d="${path(cur, 2)}" fill="none" stroke="var(--down)" stroke-width="1.6"/>
+      ${curT.length ? `<path d="${path(curT, 1)}" fill="none" stroke="#60A5FA" stroke-width="1.6"/>` : ""}
+      <path d="${path(cur, 1)}" fill="none" stroke="var(--accent)" stroke-width="1.8"/>
+    </svg>
+    <div class="bt-hint" style="margin:0"><span style="color:var(--accent)">━</span> pilih otomatis (edge rata-rata) · <span style="color:#60A5FA">━</span> pilih otomatis (stabilitas/t) · <span style="color:var(--down)">━</span> composite v2 tetap. Sumbu = edge dijumlah (% poin).</div>`;
+  }
+
+  // vonis otomatis
+  const v2 = d.oosV2, sel = d.oos, selT = d.byT?.oos;
+  const lines = [];
+  if (v2) lines.push(v2.t >= 2 ? `Formula v2 <b>lolos</b> di data yang belum pernah dilihat (t ${v2.t}).`
+    : `Formula v2 di data yang belum pernah dilihat: ${f3(v2.edge)}/minggu, t ${v2.t} → <b>belum terbukti</b> lebih baik dari kebetulan.`);
+  if (sel && v2) lines.push(`Kalau tiap kuartal sinyal dipilih otomatis dari data sebelumnya: ${f3(sel.edge)}/minggu (t ${sel.t})${selT ? `; versi stabilitas ${f3(selT.edge)}/minggu (t ${selT.t})` : ""}. ${Math.max(sel.edge, selT?.edge ?? -9) > v2.edge ? "Keduanya/salah satunya <b>lebih baik dari v2</b> → formula sekarang perlu ditinjau." : "Tidak lebih baik dari v2."}`);
+  const best = d.bestHindsight;
+  if (best && sel) lines.push(`Pembanding "curang" (memilih yang terbaik setelah tahu hasilnya): ${lbl(best.key)} ${f3(best.edge)}/minggu. Selisihnya dengan hasil walk-forward (${f3(best.edge - sel.edge)}) = harga dari tidak tahu masa depan.`);
+  const rev = C.rs5dRev?.oosPeriod, mom5 = C.rs5d?.oosPeriod;
+  if (rev && mom5 && rev.t >= 2 && rev.edge > mom5.edge) lines.push(`⚠ Sinyal <b>pantulan 5 hari</b> (beli yang turun paling dalam) paling konsisten (t ${rev.t}), sedangkan composite memberi bobot 25% ke <b>kebalikannya</b> (naik 5 hari: ${f3(mom5.edge)}/mgg, t ${mom5.t}).`);
+
+  const folds = (d.folds || []).map((f, i) => {
+    const ft = d.byT?.folds?.[i];
+    return `<tr style="cursor:default"><td>${fmtDateShort(f.from)}</td><td>${f.pick}<div class="act-row-sub" style="margin-top:1px"><span class="${pctClass(f.testEdge)}">${f3(f.testEdge)}</span></div></td>
+      <td>${ft ? `${ft.pick}<div class="act-row-sub" style="margin-top:1px"><span class="${pctClass(ft.testEdge)}">${f3(ft.testEdge)}</span></div>` : "-"}</td>
+      <td class="${pctClass(f.v2TestEdge)}">${f3(f.v2TestEdge)}</td></tr>`;
+  }).join("");
+  const cands = Object.keys(C).filter(k => C[k].oosPeriod).sort((a, b) => C[b].oosPeriod.edge - C[a].oosPeriod.edge).map(k => {
+    const x = C[k];
+    return `<div class="bt-factor"><div class="bt-factor-head"><span>${x.label}</span>
+      <span class="bt-factor-spread"><span class="${pctClass(x.oosPeriod.edge)}">${f3(x.oosPeriod.edge)}</span>/mgg · t ${x.oosPeriod.t ?? "-"}</span></div>
+      <div class="bt-hist-line">dipilih ${x.picked}× dari ${d.folds.length} kuartal · per tahun: ${(x.byYear || []).map(y => `${y.year} <span class="${pctClass(y.edge)}">${f3(y.edge)}</span>`).join(" · ")}</div></div>`;
+  }).join("");
+
+  el.innerHTML = `<div class="wf-box">
+    <div class="backtest-section-label" style="margin-top:4px">Walk-forward · uji jujur ke depan</div>
+    <div class="bt-hint">Tiap kuartal, sinyal top ${d.topN} dipilih <b>hanya dari data sebelum kuartal itu</b> (min. ${d.minTrain} minggu), lalu dinilai di kuartal itu, seolah-olah hidup di masa lalu tanpa tahu masa depan. Tahan ${d.horizon} hari bursa, tiap minggu, ${d.from} s/d ${d.to} (${d.totalWeeks} minggu, ${d.folds?.length} kuartal uji). Edge = return top ${d.topN} dikurangi rata-rata semua saham.</div>
+    <div class="wf-verdict">${lines.join("<br>")}</div>
+    ${row("Pilih otomatis tiap kuartal (edge rata-rata)", sel)}
+    ${row("Pilih otomatis tiap kuartal (stabilitas / t)", selT)}
+    ${row("Composite v2 tetap (formula sekarang)", v2)}
+    ${chart}
+    <div class="backtest-section-label">Pilihan per kuartal → hasil di kuartal itu</div>
+    <table class="act-table"><thead><tr><th>Mulai</th><th>Rata-rata</th><th>Stabilitas</th><th>v2</th></tr></thead><tbody>${folds}</tbody></table>
+    <div class="backtest-section-label">Tiap sinyal di periode uji yang sama (urut edge)</div>
+    ${cands}
+    <div class="bt-hint" style="margin-top:6px"><span class="bt-warn">Edge belum dipotong biaya: top 20 diganti tiap minggu bisa makan ±0,1–0,2%/minggu (fee + selisih harga). Universe = S&amp;P 500 saat ini (bias bertahan hidup) → momentum & pantulan sama-sama kelihatan lebih bagus dari aslinya. Insider &amp; earnings tidak ikut diuji.</span></div>
+  </div>`;
 }
 </script>
 </body>

@@ -40,3 +40,10 @@ jobs:
         run: node actionSim.js history
         env:
           FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+
+      # walk-forward: sinyal dipilih per kuartal hanya dari data sebelumnya (hasil ke /backtest/walkForward)
+      - name: Run walk-forward
+        working-directory: scripts
+        run: node walkForward.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
