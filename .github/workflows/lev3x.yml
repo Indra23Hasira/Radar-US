@@ -1,0 +1,29 @@
+name: ETF 3x
+
+on:
+  schedule:
+    # 21:25 UTC Senin–Jumat = 04:25 WIB, setelah pasar AS tutup (21:00 UTC saat EST, 20:00 UTC saat EDT)
+    - cron: "25 21 * * 1-5"
+  workflow_dispatch: {}
+
+jobs:
+  lev3x:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: scripts
+        run: npm install
+
+      # TECL & SOXL: sinyal hari ini, akun live $1.000, backtest walk-forward (hasil ke /lev3x/latest)
+      - name: Hitung ETF 3x
+        working-directory: scripts
+        run: node lev3x.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}

@@ -329,6 +329,11 @@ a.stock-row-ticker:hover { color: var(--accent); text-decoration: underline; }
 .bt-factor { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .bt-factor-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
 .bt-factor-spread { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+.l3-card { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.l3-card:last-child { border-bottom: none; }
+.l3-action { margin-top: 6px; padding: 8px 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.5; border: 1px solid var(--border); background: var(--panel-alt); }
+.l3-action.buy { border-color: var(--up); }
+.l3-action.hold { border-color: var(--watch); }
 .v3-box { margin-top: 14px; padding-top: 10px; border-top: 2px solid var(--border); }
 .v3-row { display: grid; grid-template-columns: 22px 64px 1fr auto; gap: 6px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-family: var(--font-mono); font-size: 12px; }
 .v3-row:last-child { border-bottom: none; }
@@ -536,6 +541,12 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   .a-regime { grid-area: regime; } .a-sector { grid-area: sector; } .a-ranking { grid-area: ranking; }
   .a-backtest { grid-area: backtest; } .a-history { grid-area: history; } .a-watch { grid-area: watch; }
   .a-sim { grid-area: sim; } .a-pos { grid-area: pos; } .a-cmp { grid-area: cmp; } .a-trades { grid-area: trades; }
+  #paneLev {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) minmax(0, 0.9fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "l3sig l3main l3trades" "l3rules l3main l3trades";
+  }
+  .a-l3sig { grid-area: l3sig; } .a-l3main { grid-area: l3main; } .a-l3trades { grid-area: l3trades; } .a-l3rules { grid-area: l3rules; }
   .a-etflist { grid-area: etflist; } .a-mix { grid-area: mix; } .a-sum { grid-area: sum; } .a-opt { grid-area: opt; }
   .act-stats { grid-template-columns: repeat(3, 1fr); }
 }
@@ -598,6 +609,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
     <button class="app-tab active" data-pane="paneRadar" role="tab">Radar</button>
     <button class="app-tab" data-pane="paneAction" role="tab">Action</button>
     <button class="app-tab" data-pane="paneEtf" role="tab">ETF</button>
+    <button class="app-tab" data-pane="paneLev" role="tab">ETF 3x</button>
   </nav>
 
   <div class="tab-pane" id="paneRadar">
@@ -815,6 +827,58 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
 
   </div><!-- /paneEtf -->
 
+  <div class="tab-pane" id="paneLev" hidden>
+
+    <section class="panel a-l3sig">
+      <div class="panel-head">
+        <span class="panel-title">Sinyal hari ini</span>
+        <span class="panel-weight" id="l3Meta">belum ada data</span>
+      </div>
+      <div id="l3Sig"><div class="watchlist-empty">memuat...</div></div>
+    </section>
+
+    <section class="panel a-l3main">
+      <div class="panel-head">
+        <span class="panel-title">Akun simulasi $1.000</span>
+        <span class="panel-weight" id="l3MainMeta"></span>
+      </div>
+      <div class="act-controls">
+        <div class="act-control-row">
+          <span class="act-control-label">ETF</span>
+          <div class="bt-tabs" id="l3EtfTabs">
+            <button class="bt-tab active" data-etf="TECL">TECL</button>
+            <button class="bt-tab" data-etf="SOXL">SOXL</button>
+          </div>
+        </div>
+        <div class="act-control-row">
+          <span class="act-control-label">Sumber</span>
+          <div class="bt-tabs" id="l3SrcTabs">
+            <button class="bt-tab active" data-src="live">Live (mulai 3 Des 26)</button>
+            <button class="bt-tab" data-src="wf">Backtest jujur</button>
+          </div>
+        </div>
+      </div>
+      <div id="l3Main"><div class="watchlist-empty">-</div></div>
+    </section>
+
+    <section class="panel a-l3trades">
+      <div class="panel-head">
+        <span class="panel-title">Riwayat transaksi</span>
+        <span class="panel-weight" id="l3TradesMeta"></span>
+      </div>
+      <div id="l3Trades"><div class="watchlist-empty">-</div></div>
+    </section>
+
+    <section class="panel a-l3rules">
+      <div class="panel-head">
+        <span class="panel-title">Aturan &amp; uji</span>
+        <span class="panel-weight">walk-forward tahunan</span>
+      </div>
+      <div id="l3Rules"><div class="watchlist-empty">-</div></div>
+    </section>
+
+  </div><!-- /paneLev -->
+
 </main>
 
 <!-- MODAL: tambah/edit watchlist -->
@@ -943,6 +1007,7 @@ auth.onAuthStateChanged(user => {
     loadDashboard();
     loadAction(); // terpisah, biar tab Action tetap tampil walau panel lain gagal load
     loadEtf();
+    loadLev();
   } else if (user) {
     // login berhasil tapi email bukan pemilik - tolak & keluarkan
     auth.signOut();
@@ -1550,6 +1615,7 @@ function redrawCharts() {
   try {
     if (id_visible("paneAction") && actState.data && (actState.data.live || actState.data.history)) renderAction();
     if (id_visible("paneEtf") && etfState.data) renderEtf();
+    if (id_visible("paneLev") && l3State.data) renderLev();
   } catch (e) { /* data belum dimuat waktu halaman baru dibuka - nanti digambar saat load */ }
 }
 function id_visible(id) { const el = document.getElementById(id); return el && !el.hidden; }
@@ -2830,6 +2896,158 @@ function renderV3List(list, v2Mode = false) {
       <a class="stock-row-ticker" href="https://finance.yahoo.com/quote/${encodeURIComponent(s.ticker)}" target="_blank" rel="noopener">${s.ticker}</a>
       <span style="color:var(--text-secondary)">5h <span class="trend-down">${s.rs5d ?? "-"}</span> · 12–1 bln <span class="trend-up">${s.mom12_1 != null ? (s.mom12_1 > 0 ? "+" : "") + s.mom12_1.toFixed(0) + "%" : "-"}</span> · ${s.sector ?? ""}</span>
       <span style="color:var(--text-muted)">v2 ${s.compositeScore ?? "-"}</span></div>`).join("")}</div>`;
+}
+
+// ============================================================================
+// TAB ETF 3x (/lev3x/latest dari scripts/lev3x.js) — TECL & SOXL, swing singkat
+// "beli saat indeks turun", akun simulasi $1.000 dengan komisi IBKR Pro Fixed.
+// ============================================================================
+const l3State = { data: null, etf: "TECL", src: "live", showAll: false };
+const l3Day = d => Math.floor(Date.parse(d + "T00:00:00Z") / 864e5);
+const L3_WHY = { TP: "TP", SL: "SL", Waktu: "batas hari" };
+function l3Bind(id, attr, key) {
+  document.querySelectorAll(`#${id} .bt-tab`).forEach(b => b.addEventListener("click", () => { l3State[key] = b.dataset[attr]; l3State.showAll = false; renderLev(); }));
+}
+l3Bind("l3EtfTabs", "etf", "etf");
+l3Bind("l3SrcTabs", "src", "src");
+
+async function loadLev() {
+  try {
+    const snap = await db.collection("lev3x").doc("latest").get();
+    const d = snap.exists ? snap.data() : null;
+    if (d?.etfs) Object.values(d.etfs).forEach(e => {
+      if (typeof e.wf?.series === "string") Object.assign(e.wf, JSON.parse(e.wf.series));
+      if (typeof e.wf?.trades === "string") e.wf.trades = JSON.parse(e.wf.trades);
+      if (typeof e.live?.series === "string") Object.assign(e.live, JSON.parse(e.live.series));
+      if (typeof e.live?.tradesJson === "string") e.live.trades = JSON.parse(e.live.tradesJson);
+    });
+    l3State.data = d;
+  } catch (err) { console.error("Gagal load ETF 3x:", err); }
+  renderLev();
+}
+
+function renderLev() {
+  const set = (id, attr, val) => document.querySelectorAll(`#${id} .bt-tab`).forEach(b => b.classList.toggle("active", b.dataset[attr] === val));
+  set("l3EtfTabs", "etf", l3State.etf); set("l3SrcTabs", "src", l3State.src);
+  const D = l3State.data;
+  const sigEl = document.getElementById("l3Sig"), mainEl = document.getElementById("l3Main"), trEl = document.getElementById("l3Trades"), ruEl = document.getElementById("l3Rules");
+  if (!D?.etfs) {
+    document.getElementById("l3Meta").textContent = "belum ada data";
+    sigEl.innerHTML = `<div class="watchlist-empty">Belum ada data — workflow "ETF 3x" jalan otomatis tiap hari bursa setelah pasar AS tutup, atau trigger manual.</div>`;
+    [mainEl, trEl, ruEl].forEach(el => { el.innerHTML = `<div class="watchlist-empty">-</div>`; });
+    return;
+  }
+  const cfg = D.config || {};
+  const any = D.etfs[D.order[0]];
+  document.getElementById("l3Meta").textContent = `data close ${fmtDateShort(any.lastDate)}`;
+
+  // ---------- 1. sinyal hari ini ----------
+  sigEl.innerHTML = D.order.map(k => {
+    const e = D.etfs[k], R = e.rule, L = e.live || {};
+    const hit = e.chg5 != null && e.chg5 <= -R.dip;
+    let act;
+    if (L.open) {
+      const o = L.open;
+      act = `<div class="l3-action hold">📦 <b>PEGANG</b> ${o.sh} lembar sejak ${fmtDateShort(o.ed)} @ $${o.ep} · hari ${o.day}/${o.hold} · sekarang <span class="${pctClass(o.pct)}">${fmtPct(o.pct)}</span><br>
+        ${o.tp ? `TP $${o.tp} · SL $${o.sl} (pasang sebagai order bracket di IBKR) · ` : ""}jual paling lambat close hari bursa ke-${o.hold}.</div>`;
+    } else if (L.pending || hit) {
+      const px = e.lastClose, sh = Math.floor((L.cash ?? 1000) / (px * 1.0002));
+      act = `<div class="l3-action buy">🛒 <b>BELI di open hari bursa berikutnya</b> (malam ini ±21:30 WIB). Perkiraan ${sh} lembar dari kas $${(L.cash ?? 1000).toFixed(2)} (close terakhir $${px}).<br>
+        ${R.tp ? `Setelah terisi: TP +${R.tp}% · SL −${R.sl}% dari harga beli (order bracket), ` : "Tanpa TP/SL, "}jual di close hari bursa ke-${R.hold}.</div>`;
+    } else {
+      act = `<div class="l3-action">⏸ <b>TUNGGU</b> — ${e.underlying} 5 hari ${fmtPct(e.chg5)}, syarat ≤ −${R.dip}%.</div>`;
+    }
+    return `<div class="l3-card">
+      <div class="act-row-head"><span>${tickerLink(k)} <span class="act-row-sub" style="display:inline">· $${e.lastClose} · indeks ${e.underlying} $${e.undClose}</span></span>
+        <span class="bt-factor-spread">${e.underlying} 5h <span class="${pctClass(e.chg5)}">${fmtPct(e.chg5)}</span></span></div>
+      <div class="act-row-sub">Aturan aktif ${new Date().getFullYear()}: ${R.label}</div>
+      ${act}</div>`;
+  }).join("") + `<div class="bt-hint" style="margin-top:8px">Sinyal dibaca dari close indeks asli. Order dilakukan manual di IBKR. Akun live di sebelah mengikuti aturan ini persis, jadi bisa dicocokkan dengan hasil Anda.</div>`;
+
+  // ---------- 2. akun $1.000 ----------
+  const e = D.etfs[l3State.etf];
+  const isLive = l3State.src === "live";
+  const v = isLive ? e.live : e.wf;
+  const metaEl = document.getElementById("l3MainMeta");
+  if (!v || !v.dates?.length || !v.stats) {
+    metaEl.textContent = "";
+    mainEl.innerHTML = `<div class="watchlist-empty">${isLive ? `Live mulai ${fmtDateShort(cfg.liveStart || "2026-12-03")} — akun $1.000 terisi otomatis setelah hari bursa pertama selesai. Sementara itu lihat "Backtest jujur".` : "Belum ada hasil backtest."}</div>`;
+  } else {
+    const s = v.stats;
+    metaEl.textContent = `${fmtDateShort(v.dates[0])} s/d ${fmtDateShort(v.dates[v.dates.length - 1])}`;
+    const bh = isLive ? null : e.wf.bh, und = isLive ? null : e.wf.und;
+    const bhFinal = (v.bhEq || [])[v.bhEq?.length - 1];
+    mainEl.innerHTML = `
+      <div class="bt-hint">Modal $1.000, beli lembar utuh dengan seluruh kas, untung/rugi langsung mengubah besar beli berikutnya. Komisi IBKR Pro Fixed ($${cfg.fees?.perShare ?? 0.005}/lembar, min $${cfg.fees?.minOrder ?? 1}, maks ${cfg.fees?.maxPct ?? 1}% nilai order) + selisih harga ${((cfg.slip ?? 0.0002) * 100).toFixed(2)}%/sisi.
+        ${isLive ? "" : `<span class="bt-warn">Backtest jujur: aturan tiap tahun dipilih HANYA dari data tahun-tahun sebelumnya (min. 3 tahun), lalu dipakai setahun. Belum termasuk pajak.</span>`}</div>
+      <div class="act-stats">
+        <div class="act-stat"><div class="act-stat-label">Modal sekarang</div><div class="act-stat-val ${pctClass(s.returnPct)}">${fmtUsd(s.final)}</div><div class="act-stat-sub">${fmtUsdSigned(s.final - 1000)}</div></div>
+        <div class="act-stat"><div class="act-stat-label">${s.cagr != null ? "Return per tahun" : "Total return"}</div><div class="act-stat-val ${pctClass(s.cagr ?? s.returnPct)}">${fmtPct(s.cagr ?? s.returnPct)}</div><div class="act-stat-sub">total ${fmtPct(s.returnPct)}</div></div>
+        <div class="act-stat"><div class="act-stat-label">Turun terdalam</div><div class="act-stat-val ${pctClass(s.maxDD)}">${fmtPct(s.maxDD)}</div><div class="act-stat-sub">dari puncak modal</div></div>
+        <div class="act-stat"><div class="act-stat-label">Trade · menang</div><div class="act-stat-val">${s.trades} · ${s.winRate ?? "-"}%</div><div class="act-stat-sub">rata2 ${fmtPct(s.avgPct)}/trade</div></div>
+        <div class="act-stat"><div class="act-stat-label">Total komisi</div><div class="act-stat-val">${fmtUsd(s.fees)}</div><div class="act-stat-sub">TP/SL/waktu ${s.exits.TP}/${s.exits.SL}/${s.exits.Waktu}</div></div>
+        <div class="act-stat"><div class="act-stat-label">Waktu di pasar</div><div class="act-stat-val">${s.exposure ?? "-"}%</div><div class="act-stat-sub">sisanya kas</div></div>
+      </div>
+      <div class="act-chart-wrap" id="l3Chart"></div>
+      ${bh ? `<table class="act-table" style="margin-top:8px"><thead><tr><th>Pembanding ($1.000, periode sama)</th><th>Return/thn</th><th>Turun max</th></tr></thead><tbody>
+        <tr style="cursor:default" class="selected"><td>Strategi swing ${l3State.etf}</td><td class="${pctClass(s.cagr)}">${fmtPct(s.cagr)}</td><td class="trend-down">${fmtPct(s.maxDD)}</td></tr>
+        <tr style="cursor:default"><td>Beli-tahan ${l3State.etf}</td><td class="${pctClass(bh.cagr)}">${fmtPct(bh.cagr)}</td><td class="trend-down">${fmtPct(bh.maxDD)}</td></tr>
+        <tr style="cursor:default"><td>Beli-tahan ${e.underlying} (tanpa leverage)</td><td class="${pctClass(und.cagr)}">${fmtPct(und.cagr)}</td><td class="trend-down">${fmtPct(und.maxDD)}</td></tr></tbody></table>` : (bhFinal ? `<div class="bt-hint" style="margin-top:6px">Pembanding: beli-tahan ${l3State.etf} di periode yang sama jadi ${fmtUsd(bhFinal)}.</div>` : "")}
+      ${!isLive ? monteCarloHtml({ mc: e.mc, nPos: 1, trades: [], stats: { trades: s.trades } }) : ""}`;
+    const pts = (arr) => { const step = Math.max(1, Math.floor(arr.length / 500)); const out = []; for (let i = 0; i < arr.length; i += step) out.push([l3Day(v.dates[i]), arr[i]]); out.push([l3Day(v.dates[arr.length - 1]), arr[arr.length - 1]]); return out; };
+    const series = [{ key: `Strategi ${l3State.etf}`, color: "var(--accent)", pts: pts(v.equity) }];
+    if (v.bhEq?.length) series.push({ key: `Beli-tahan ${l3State.etf}`, color: "#A3ADBD", pts: pts(v.bhEq) });
+    if (!isLive && v.undEq?.length) series.push({ key: `Beli-tahan ${e.underlying}`, color: "#60A5FA", pts: pts(v.undEq) });
+    l3LogChart(document.getElementById("l3Chart"), series, v.dates);
+  }
+
+  // ---------- 3. riwayat transaksi ----------
+  const trades = v?.trades || [];
+  const shown = l3State.showAll ? trades : trades.slice(0, 30);
+  document.getElementById("l3TradesMeta").textContent = `${l3State.etf} · ${isLive ? "live" : "backtest"} · ${trades.length} trade`;
+  const openRow = v?.open ? `<div class="act-row"><div class="act-row-head"><span>${tickerLink(l3State.etf)}<span class="act-badge">dipegang hari ${v.open.day}/${v.open.hold}</span></span>
+      <span class="bt-factor-spread"><span class="${pctClass(v.open.pct)}">${fmtPct(v.open.pct)}</span></span></div>
+      <div class="act-row-sub">beli ${fmtDateShort(v.open.ed)} @ $${v.open.ep} × ${v.open.sh} · sekarang $${v.open.last}${v.open.tp ? ` · TP $${v.open.tp} · SL $${v.open.sl}` : ""}</div></div>` : "";
+  trEl.innerHTML = (openRow + shown.map(t => `
+    <div class="act-row"><div class="act-row-head">
+      <span>${fmtDateShort(t.ed)}<span class="act-badge ${t.why === "TP" ? "tp" : t.why === "SL" ? "sl" : ""}">${L3_WHY[t.why] || t.why}</span></span>
+      <span class="bt-factor-spread"><span class="${pctClass(t.pct)}">${fmtPct(t.pct)}</span> · <span class="${pctClass(t.pnl)}">${fmtUsdSigned(t.pnl)}</span></span></div>
+      <div class="act-row-sub">sinyal ${fmtDateShort(t.sd)} → beli ${t.sh} × $${t.ep} → jual ${fmtDateShort(t.xd)} @ $${t.xp} · ${t.days} hari · komisi $${t.fee}</div></div>`).join("")
+    + (trades.length > shown.length ? `<button class="btn-secondary act-more" id="l3More">Tampilkan semua (${trades.length})</button>` : "")) || `<div class="watchlist-empty">belum ada transaksi</div>`;
+  document.getElementById("l3More")?.addEventListener("click", () => { l3State.showAll = true; renderLev(); });
+
+  // ---------- 4. aturan & uji ----------
+  ruEl.innerHTML = `
+    <div class="bt-hint">Sinyal: indeks asli turun ≥ X% dalam 5 hari bursa → beli ETF 3x di open besok → jual di TP/SL atau close hari ke-N. Dicoba ${cfg.rules || 18} kombinasi (turun 3/5/7%, tahan 5/10 hari, tanpa TP/SL · TP20/SL15 · TP15/SL10). Tiap 1 Januari dipilih kombinasi yang memberi modal akhir terbesar di data sebelumnya.</div>
+    ${D.order.map(k => { const x = D.etfs[k]; return `
+      <div class="backtest-section-label">${k} · aturan yang dipakai tiap tahun</div>
+      <div class="bt-hist-line">${x.ruleByYear.map(r => `${r.year}: ${r.id}`).join(" · ")}</div>
+      <div class="backtest-section-label">${k} · semua kombinasi, ${fmtDateShort(x.wf.from)} s/d sekarang (lihat ke belakang, bukan bukti)</div>
+      <table class="act-table"><thead><tr><th>Aturan</th><th>Return/thn</th><th>Turun max</th><th>Trade</th></tr></thead><tbody>
+      ${x.grid.map((g, i) => `<tr style="cursor:default" class="${g.id === x.rule.id ? "selected" : ""}"><td>${g.id}<div class="act-row-sub" style="margin-top:1px">${g.label}</div></td><td class="${pctClass(g.cagr)}">${fmtPct(g.cagr)}</td><td class="trend-down">${fmtPct(g.maxDD)}</td><td>${g.trades}</td></tr>`).join("")}
+      </tbody></table>`; }).join("")}
+    <div class="bt-hint" style="margin-top:8px"><b>Kenapa swing, bukan day trade:</b> diuji 2 Des 2026 sejak 2008/2010 — day trade (beli open, jual close, dengan/ tanpa TP/SL) rugi di semua varian karena kenaikan ETF 3x hampir seluruhnya terjadi semalam (SOXL: jam bursa −18,9%/thn, semalam +58,9%/thn). TECS &amp; SOXS (3x turun) rugi di semua skema, jadi tidak ditradingkan.</div>
+    <div class="bt-hint"><span class="bt-warn">ETF 3x bisa turun 60–90%. Bandingkan selalu dengan beli-tahan indeks biasa: kalau strategi tidak mengalahkannya, risiko ekstra tidak terbayar.</span></div>`;
+}
+
+// grafik modal skala LOG (naik 2x selalu setinggi yang sama, jadi strategi & beli-tahan adil dibandingkan)
+function l3LogChart(el, series, dates) {
+  const W = Math.max(300, Math.round(el.clientWidth || 600)), H = window.innerWidth >= 1100 ? 280 : 220, L = 52, R = 8, T = 10, B = 22;
+  const vals = series.flatMap(s => s.pts.map(p => p[1])).filter(v => v > 0);
+  let lo = Math.log10(Math.min(...vals, 1000) * 0.9), hi = Math.log10(Math.max(...vals, 1000) * 1.1);
+  const d0 = l3Day(dates[0]), d1 = l3Day(dates[dates.length - 1]);
+  const X = d => L + ((d - d0) / Math.max(1, d1 - d0)) * (W - L - R), Y = v => T + ((hi - Math.log10(v)) / (hi - lo)) * (H - T - B);
+  const ticks = [];
+  for (let e = Math.floor(lo); e <= Math.ceil(hi); e++) [1, 2, 5].forEach(m => { const v = m * 10 ** e; if (Math.log10(v) >= lo && Math.log10(v) <= hi) ticks.push(v); });
+  const fmtK = v => (v >= 1e6 ? `$${v / 1e6}jt` : v >= 1000 ? `$${v / 1000}rb` : `$${v}`);
+  const mono = 'font-family="JetBrains Mono, monospace"';
+  el.innerHTML = `<svg class="act-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik modal skala log">
+    ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)"/><text x="${L - 6}" y="${Y(v) + 3}" text-anchor="end" font-size="11" fill="var(--text-muted)" ${mono}>${fmtK(v)}</text>`).join("")}
+    <line x1="${L}" x2="${W - R}" y1="${Y(1000)}" y2="${Y(1000)}" stroke="var(--text-muted)" stroke-dasharray="2 4"/>
+    ${[d0, Math.round((d0 + d1) / 2), d1].map((d, k) => `<text x="${X(d)}" y="${H - 6}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}" font-size="11" fill="var(--text-muted)" ${mono}>${fmtDateShort(new Date(d * 864e5).toISOString().slice(0, 10))}</text>`).join("")}
+    ${series.map(s => `<path d="${s.pts.filter(p => p[1] > 0).map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("")}" fill="none" stroke="${s.color}" stroke-width="${s.key.startsWith("Strategi") ? 2 : 1.4}"/>`).join("")}
+  </svg>
+  <div class="bt-hint" style="margin-top:4px">${series.map(x => `<span style="color:${x.color}">━</span> ${x.key} ${fmtUsd(x.pts[x.pts.length - 1][1])}`).join(" · ")} · skala log: jarak $1rb→$2rb sama dengan $10rb→$20rb.</div>`;
 }
 </script>
 </body>
