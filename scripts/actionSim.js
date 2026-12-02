@@ -2,6 +2,7 @@ import admin from "firebase-admin";
 import { fetchSp500 } from "./lib/sp500.js";
 import { SECTOR_ETFS, loadPrices, factorsAt } from "./lib/priceHistory.js";
 import { simulate, spyCurve, VARIANTS, DEFAULT_CFG } from "./lib/paperSim.js";
+import { monteCarloTrades } from "./lib/monteCarlo.js";
 
 // ============================================================================
 // ACTION - simulasi modal 1000 USD yang ngikutin radar (lihat lib/paperSim.js buat aturannya)
@@ -29,10 +30,18 @@ if (!admin.apps.length) {
 }
 const db = admin.firestore();
 
-function runAll({ cal, series, startIdx, endIdx, signalsAt }) {
+function runAll({ cal, series, startIdx, endIdx, signalsAt, mcPerYear = false }) {
   const variants = {};
+  const years = (endIdx - startIdx + 1) / 252;
   for (const v of VARIANTS) {
     const res = simulate({ cal, series, startIdx, endIdx, signalsAt, variant: v, cfg: DEFAULT_CFG });
+    // Monte Carlo dari SEMUA trade (bukan cuma 200 yang disimpan). Simulasi mundur → proyeksi 1 tahun;
+    // live → periode yang sama dengan jumlah trade sekarang. null kalau trade < 10.
+    const pcts = res.trades.map(t => t.pct);
+    const mc = monteCarloTrades(pcts, {
+      slots: v.nPos,
+      horizon: mcPerYear && years >= 1 ? Math.round(pcts.length / years) : null
+    });
     variants[v.key] = {
       nPos: v.nPos,
       mode: v.mode,
@@ -41,7 +50,8 @@ function runAll({ cal, series, startIdx, endIdx, signalsAt }) {
       cash: res.cash,
       open: res.open,
       plan: res.plan,
-      trades: res.trades.slice(-MAX_TRADES_SAVED).reverse() // terbaru dulu
+      trades: res.trades.slice(-MAX_TRADES_SAVED).reverse(), // terbaru dulu
+      mc: mc ? { ...mc, horizonLabel: mcPerYear && years >= 1 ? "1 tahun ke depan" : "periode yang sama" } : null
     };
     const s = res.stats;
     console.log(`${v.key.padEnd(11)} modal akhir ${s.final}  (${s.returnPct}%)  maxDD ${s.maxDrawdown}%  trade ${s.trades}  win ${s.winRate}%  TP/SL/5H ${s.exits.TP}/${s.exits.SL}/${s.exits["5H"]}`);
@@ -74,7 +84,7 @@ async function runHistory() {
 
   const startIdx = HISTORY_LOOKBACK, endIdx = n - 1;
   console.log(`Simulasi ${cal[startIdx]} s/d ${cal[endIdx]} (${endIdx - startIdx + 1} hari trading)`);
-  const out = runAll({ cal, series, startIdx, endIdx, signalsAt });
+  const out = runAll({ cal, series, startIdx, endIdx, signalsAt, mcPerYear: true });
 
   await db.collection("action").doc("history").set({
     generatedAt: admin.firestore.FieldValue.serverTimestamp(),
