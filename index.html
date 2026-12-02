@@ -140,6 +140,17 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px; display: flex; flex
 .regime-label { font-size: 12px; color: var(--text-secondary); }
 .regime-value { font-family: var(--font-mono); font-size: 15px; font-weight: 500; }
 
+/* Makro global (FRED) — informasi, belum ikut market score */
+.macro-box { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 10px; }
+.macro-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.macro-badge { font-family: var(--font-mono); font-size: 12px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--border); }
+.macro-badge.support { color: var(--up); border-color: var(--up); }
+.macro-badge.caution { color: var(--down); border-color: var(--down); }
+.macro-badge.neutral { color: var(--text-muted); }
+.macro-reasons { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 3px; }
+.macro-reasons .pos { color: var(--up); } .macro-reasons .neg { color: var(--down); }
+.macro-foot { font-size: 11px; color: var(--text-muted); }
+
 .data-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 13px; }
 .data-table th {
   text-align: left; font-family: var(--font-sans); font-size: 12px; font-weight: 500;
@@ -578,6 +589,20 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       <div class="regime-item"><span class="regime-label">Nasdaq</span><span class="regime-value" data-field="nasdaqTrend">–</span></div>
       <div class="regime-item"><span class="regime-label">Breadth</span><span class="regime-value" data-field="breadth">–</span></div>
       <div class="regime-item"><span class="regime-label">VIX</span><span class="regime-value" data-field="vix">–</span></div>
+    </div>
+    <div class="macro-box" id="macroBox" hidden>
+      <div class="macro-head">
+        <span class="regime-label">Makro global (FRED)</span>
+        <span class="macro-badge neutral" id="macroBadge">–</span>
+      </div>
+      <div class="regime-grid">
+        <div class="regime-item"><span class="regime-label">Kurva 10Y−2Y</span><span class="regime-value" id="mCurve">–</span></div>
+        <div class="regime-item"><span class="regime-label">Spread HY</span><span class="regime-value" id="mHy">–</span></div>
+        <div class="regime-item"><span class="regime-label">Dolar (DXY)</span><span class="regime-value" id="mDxy">–</span></div>
+        <div class="regime-item"><span class="regime-label">US 10Y</span><span class="regime-value" id="mUs10">–</span></div>
+      </div>
+      <ul class="macro-reasons" id="macroReasons"></ul>
+      <div class="macro-foot" id="macroFoot"></div>
     </div>
   </section>
 
@@ -2200,6 +2225,7 @@ async function loadDashboard() {
         if (d[key] !== undefined) el.textContent = d[key];
       });
       if (d.breadthSource) document.getElementById("breadthSource").textContent = d.breadthSource;
+      renderMacroBox(d.macro);
     }
 
     const sectorSnap = await db.collection("sectorScores").doc(date).collection("sectors").orderBy("rank").get();
@@ -2289,6 +2315,37 @@ async function loadDashboard() {
     console.error("Gagal load dashboard:", err);
     document.getElementById("lastScan").textContent = "gagal load data";
   }
+}
+
+// ---------- Makro global (FRED + Yahoo), ditulis scan.js ke marketRegime.macro ----------
+// Informasi saja: belum ikut market score maupun composite score.
+function renderMacroBox(m) {
+  const box = document.getElementById("macroBox");
+  if (!box) return;
+  if (!m) { box.hidden = true; return; }
+  box.hidden = false;
+  const fmt = (v, dp = 2) => (v == null ? "–" : Number(v).toFixed(dp));
+  const sign = v => (v == null ? "" : v >= 0 ? "+" : "");
+  const curveTxt = { normal: "normal", inverted: "terbalik", "re-steepening": "pasca-inversi" }[m.curve?.state] || "";
+  const badge = document.getElementById("macroBadge");
+  badge.className = "macro-badge " + (m.label || "neutral");
+  badge.textContent = `${m.labelText || "-"} · ${m.score ?? "-"}`;
+  document.getElementById("mCurve").textContent = m.curve?.t10y2y != null ? `${fmt(m.curve.t10y2y)} (${curveTxt})` : "–";
+  document.getElementById("mHy").textContent = m.hy?.value != null ? `${fmt(m.hy.value)}% (${sign(m.hy.chg20)}${fmt(m.hy.chg20)})` : "–";
+  document.getElementById("mDxy").textContent = m.dollar?.dxy != null ? `${fmt(m.dollar.dxy)} (${sign(m.dollar.dxyChg5Pct)}${fmt(m.dollar.dxyChg5Pct)}% 5D)` : "–";
+  document.getElementById("mUs10").textContent = m.us10y?.value != null ? `${fmt(m.us10y.value)}% (${sign(m.us10y.chg20)}${fmt((m.us10y.chg20 ?? 0) * 100, 0)} bps)` : "–";
+  const ul = document.getElementById("macroReasons");
+  ul.innerHTML = "";
+  (m.reasons || []).forEach(r => {
+    const li = document.createElement("li");
+    li.className = r.pts > 0 ? "pos" : "neg";
+    li.textContent = `${r.pts > 0 ? "+" : ""}${r.pts} · ${r.text}`;
+    ul.appendChild(li);
+  });
+  if (!(m.reasons || []).length) ul.innerHTML = "<li>Tidak ada sinyal makro yang menonjol.</li>";
+  document.getElementById("macroFoot").textContent =
+    `Sumber: ${m.source || "FRED"} · Fed Funds ${fmt(m.fedFunds)}% · perubahan HY & US10Y = ±20 hari bursa. Pasca-inversi = kurva baru keluar dari terbalik. Informasi saja, belum ikut market score.` +
+    ((m.errors || []).length ? ` Sebagian data gagal: ${m.errors.length} seri.` : "");
 }
 </script>
 </body>

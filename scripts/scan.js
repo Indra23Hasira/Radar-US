@@ -1,6 +1,7 @@
 import admin from "firebase-admin";
 import { fetchDaily, sma, lastClose, pctReturn, clamp } from "./lib/yahoo.js";
 import { trendLabel, trendScore, vixLabel, vixScore } from "./lib/scoring.js";
+import { computeMacro } from "./lib/macro.js";
 
 // ---------- Firebase Admin init ----------
 const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
@@ -80,6 +81,17 @@ async function main() {
 
   const date = new Date().toISOString().slice(0, 10);
 
+  // Makro global (FRED + Yahoo): INFORMASI saja, belum ikut marketScore.
+  // Kalau gagal total, scan tetap lanjut tanpa field macro.
+  let macro = null;
+  try {
+    macro = await computeMacro();
+    if (macro.errors.length) console.warn("Makro: sebagian seri gagal —", macro.errors.join("; "));
+    console.log(`Makro: ${macro.score} (${macro.labelText})`);
+  } catch (err) {
+    console.warn("Makro gagal diambil, dilewati:", err.message);
+  }
+
   // /marketRegime/{date}
   // breadth di sini masih proxy dari 11 sector ETF - stockScan.js bakal update
   // ke breadth beneran (% dari 500 saham individual) begitu dia jalan abis ini.
@@ -93,6 +105,7 @@ async function main() {
     spxTrendScore: trendScore(regime.spxTrend),
     nasdaqTrendScore: trendScore(regime.nasdaqTrend),
     vixScore: vixScore(regime.vix),
+    ...(macro ? { macro } : {}),
     updatedAt: admin.firestore.FieldValue.serverTimestamp()
   });
 
