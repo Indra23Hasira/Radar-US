@@ -4,6 +4,7 @@ import { fetchSp500 } from "./lib/sp500.js";
 import { getInsiderSignal } from "./lib/secEdgar.js";
 import { getEarningsSignal, getEarningsStats } from "./lib/earnings.js";
 import { FORMULA_VERSION, volumeScore, rankToScore, entryPhase, computeComposite } from "./lib/composite.js";
+import { pullbackOrder, mom12_1FromCloses } from "./lib/pullback.js";
 
 // ---------- Firebase Admin init ----------
 if (!admin.apps.length) {
@@ -74,7 +75,7 @@ async function main() {
   // ---------- Layer 4a: harga, RS, volume per saham ----------
   console.log("Ambil data harga per saham (Yahoo)...");
   const priceData = await mapWithConcurrency(universe, async (stock) => {
-    const daily = await fetchDaily(stock.ticker);
+    const daily = await fetchDaily(stock.ticker, "2y"); // 2 thn: butuh >252 hari buat momentum 12–1 (v3)
     const price = lastClose(daily);
     const rs1m = pctReturn(daily, 21);
     const rs5d = pctReturn(daily, 5);
@@ -88,7 +89,8 @@ async function main() {
     const lastVol = daily.length ? daily[daily.length - 1].volume : null;
     const volRatio = vol20 && lastVol ? lastVol / vol20 : null;
 
-    return { ...stock, price, rs1m, rs5d, change1d, volRatio, aboveMa50, pctAboveMa50 };
+    const mom12_1 = mom12_1FromCloses(daily.map(d => d.close));
+    return { ...stock, price, rs1m, rs5d, change1d, volRatio, aboveMa50, pctAboveMa50, mom12_1 };
   }, 8, 250);
 
   const validStocks = priceData.filter(s => s && s.rs1m != null);
@@ -221,6 +223,18 @@ async function main() {
 
   finalStocks.sort((a, b) => b.compositeScore - a.compositeScore);
 
+  // ---------- v3 mode bayangan (lib/pullback.js): urutan "koreksi dalam tren kuat" ----------
+  // Disimpan sebagai v3Rank (1 = terbaik). Belum mempengaruhi compositeScore / ranking utama.
+  const rawByTicker = new Map(withEarnings.filter(Boolean).map(s => [s.ticker, s]));
+  const v3Order = pullbackOrder(finalStocks, x => rawByTicker.get(x.ticker));
+  const v3Rank = new Map(v3Order.map((x, k) => [x.ticker, k + 1]));
+  finalStocks.forEach(x => {
+    const raw = rawByTicker.get(x.ticker);
+    x.mom12_1 = raw?.mom12_1 != null ? Number(raw.mom12_1.toFixed(2)) : null;
+    x.v3Rank = v3Rank.get(x.ticker) ?? null;
+  });
+  console.log(`v3 (bayangan): ${v3Order.length} saham lolos saring momentum, top 5: ${v3Order.slice(0, 5).map(x => x.ticker).join(", ")}`);
+
   console.log(`Tulis ${finalStocks.length} saham ke Firestore...`);
   const stocksRef = db.collection("stockScores").doc(date).collection("stocks");
   const CHUNK = 400;
@@ -241,7 +255,9 @@ async function main() {
         earnings: s.earnings,
         components: s.components,
         formula: s.formula,
-        compositeScore: s.compositeScore
+        compositeScore: s.compositeScore,
+        mom12_1: s.mom12_1,
+        v3Rank: s.v3Rank
       });
     });
     await batch.commit();

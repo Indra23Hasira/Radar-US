@@ -1,5 +1,6 @@
 import { fetchSp500 } from "./lib/sp500.js";
 import { SECTOR_ETFS, mean, loadPrices, fwdReturn, factorsAt } from "./lib/priceHistory.js";
+import { pullbackOrder } from "./lib/pullback.js";
 
 // ============================================================================
 // WALK-FORWARD — uji "seandainya aturan dipilih HANYA dari data masa lalu"
@@ -32,6 +33,7 @@ const MIN_TRAIN = 52;   // 1 tahun data sebelum boleh memilih
 export const CANDIDATES = {
   compositeV2: { label: "Composite v2 (formula sekarang)", get: r => r.compositeV2 },
   compositeV1: { label: "Composite v1 (formula lama)", get: r => r.compositeV1 },
+  pullbackV3: { label: "v3 · koreksi dalam tren kuat", order: list => pullbackOrder(list, x => x.r) },
   rs5d: { label: "Naik paling kencang 5 hari", get: r => r.rs5d },
   rs5dRev: { label: "Turun paling dalam 5 hari (pantulan)", get: r => (r.rs5d == null ? null : -r.rs5d) },
   rs1m: { label: "Momentum 1 bulan", get: r => r.rs1m },
@@ -61,9 +63,15 @@ export function weeklyResults({ cal, n, series, stocks, etfSeries }) {
     const spyRet = fwdReturn(spy, i, H);
     const res = {};
     for (const [k, c] of Object.entries(CANDIDATES)) {
-      const valid = rows.filter(x => c.get(x.r) != null);
-      if (valid.length < 50) continue;
-      const top = valid.sort((a, b) => c.get(b.r) - c.get(a.r)).slice(0, TOP_N);
+      let top;
+      if (c.order) {
+        top = c.order(rows).slice(0, TOP_N);
+        if (top.length < TOP_N) continue;
+      } else {
+        const valid = rows.filter(x => c.get(x.r) != null);
+        if (valid.length < 50) continue;
+        top = valid.sort((a, b) => c.get(b.r) - c.get(a.r)).slice(0, TOP_N);
+      }
       const ret = mean(top.map(x => x.fr));
       res[k] = { ret, edge: ret - uMean, vsSpy: spyRet != null ? ret - spyRet : null };
     }
@@ -90,7 +98,7 @@ function summarize(list) {
 export function walkForward(weeks, selectBy = "mean") {
   const keys = Object.keys(CANDIDATES);
   const folds = [];
-  const oos = [], oosV2 = [];
+  const oos = [], oosV2 = [], oosV3 = [];
   for (let start = MIN_TRAIN; start < weeks.length; start += TEST_WEEKS) {
     const train = weeks.slice(0, start);
     const test = weeks.slice(start, start + TEST_WEEKS);
@@ -104,6 +112,7 @@ export function walkForward(weeks, selectBy = "mean") {
     const testV2 = test.map(w => w.res.compositeV2).filter(Boolean);
     testSel.forEach((x, j) => oos.push({ date: test[j].date, ...x }));
     testV2.forEach((x, j) => oosV2.push({ date: test[j].date, ...x }));
+    test.forEach(w => { if (w.res.pullbackV3) oosV3.push({ date: w.date, ...w.res.pullbackV3 }); });
     folds.push({
       from: test[0].date, to: test[test.length - 1].date, weeks: test.length,
       pick, trainScore: r3(trainScore[pick]), second: ranked[1] || null,
@@ -140,6 +149,7 @@ export function walkForward(weeks, selectBy = "mean") {
     from: weeks[0]?.date, to: weeks[weeks.length - 1]?.date, totalWeeks: weeks.length,
     oos: summarize(oos),
     oosV2: summarize(oosV2),
+    oosV3: summarize(oosV3),
     bestHindsight: { key: bestHindsight, ...candidates[bestHindsight].oosPeriod },
     folds, curve, candidates
   };

@@ -3,6 +3,7 @@ import { fetchSp500 } from "./lib/sp500.js";
 import { SECTOR_ETFS, loadPrices, factorsAt } from "./lib/priceHistory.js";
 import { simulate, spyCurve, VARIANTS, DEFAULT_CFG } from "./lib/paperSim.js";
 import { monteCarloTrades } from "./lib/monteCarlo.js";
+import { pullbackOrder } from "./lib/pullback.js";
 
 // ============================================================================
 // ACTION - simulasi modal 1000 USD yang ngikutin radar (lihat lib/paperSim.js buat aturannya)
@@ -86,6 +87,15 @@ async function runHistory() {
   console.log(`Simulasi ${cal[startIdx]} s/d ${cal[endIdx]} (${endIdx - startIdx + 1} hari trading)`);
   const out = runAll({ cal, series, startIdx, endIdx, signalsAt, mcPerYear: true });
 
+  // v3 (mode bayangan, lib/pullback.js): koreksi dalam tren kuat
+  const cacheV3 = new Map();
+  const signalsAtV3 = i => {
+    if (!cacheV3.has(i)) cacheV3.set(i, pullbackOrder(factorsAt(stocks, etfSeries, i)).slice(0, PICKS_PER_DAY).map(r => r.s.ticker));
+    return cacheV3.get(i);
+  };
+  console.log("--- v3 (koreksi dalam tren kuat) ---");
+  out.variantsV3 = runAll({ cal, series, startIdx, endIdx, signalsAt: signalsAtV3, mcPerYear: true }).variants;
+
   await db.collection("action").doc("history").set({
     generatedAt: admin.firestore.FieldValue.serverTimestamp(),
     kind: "history",
@@ -105,17 +115,26 @@ async function runLive() {
   const picksRef = db.collection("action").doc("livePicks");
   const picksDoc = await picksRef.get();
   const picks = picksDoc.exists ? picksDoc.data().picks || {} : {};
+  const picksV3 = picksDoc.exists ? picksDoc.data().picksV3 || {} : {}; // v3 bayangan: ada sejak scan yang punya v3Rank
 
   // tanggal hari ini selalu dibaca ulang (kalau scan di-rerun, hasilnya bisa berubah)
   const today = new Date().toISOString().slice(0, 10);
   let fetched = 0;
   for (const d of scanDates) {
-    if (picks[d] && d !== today) continue;
-    const snap = await db.collection("stockScores").doc(d).collection("stocks")
-      .orderBy("compositeScore", "desc").limit(PICKS_PER_DAY).get();
-    if (!snap.empty) { picks[d] = snap.docs.map(x => x.id); fetched++; }
+    if (picks[d] && picksV3[d] !== undefined && d !== today) continue;
+    if (!picks[d] || d === today) {
+      const snap = await db.collection("stockScores").doc(d).collection("stocks")
+        .orderBy("compositeScore", "desc").limit(PICKS_PER_DAY).get();
+      if (!snap.empty) { picks[d] = snap.docs.map(x => x.id); fetched++; }
+    }
+    if (picksV3[d] === undefined || d === today) {
+      const s3 = await db.collection("stockScores").doc(d).collection("stocks")
+        .where("v3Rank", "<=", PICKS_PER_DAY).orderBy("v3Rank").get();
+      picksV3[d] = s3.empty ? null : s3.docs.map(x => x.id); // null = scan lama tanpa v3
+      fetched++;
+    }
   }
-  if (fetched) await picksRef.set({ picks, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+  if (fetched) await picksRef.set({ picks, picksV3, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
   console.log(`Scan sejak ${LIVE_START}: ${scanDates.length} tanggal (${fetched} dibaca baru)`);
 
   if (!scanDates.length) {
@@ -123,7 +142,7 @@ async function runLive() {
     return;
   }
 
-  const tickers = [...new Set(Object.values(picks).flat())];
+  const tickers = [...new Set([...Object.values(picks).flat(), ...Object.values(picksV3).filter(Boolean).flat()])];
   const daysSince = (Date.now() - new Date(LIVE_START).getTime()) / 86400000;
   const range = daysSince > 600 ? "5y" : daysSince > 250 ? "2y" : "1y";
   // bar hari ini dipakai kalau market udah tutup (scan jalan ~15 menit setelah tutup)
@@ -138,6 +157,15 @@ async function runLive() {
   const signalsAt = i => picks[cal[i]] || null;
   console.log(`Live ${cal[startIdx]} s/d ${cal[endIdx]}`);
   const out = runAll({ cal, series, startIdx, endIdx, signalsAt });
+  const v3Dates = Object.keys(picksV3).filter(d => picksV3[d]).sort();
+  if (v3Dates.length) {
+    const s3 = cal.findIndex(d => d >= v3Dates[0]);
+    if (s3 >= 0) {
+      console.log(`--- v3 live mulai ${cal[s3]} ---`);
+      const r3 = runAll({ cal, series, startIdx: s3, endIdx, signalsAt: i => picksV3[cal[i]] || null });
+      out.v3 = { start: cal[s3], dates: r3.dates, spy: r3.spy, variants: r3.variants };
+    }
+  }
 
   await db.collection("action").doc("live").set({
     generatedAt: admin.firestore.FieldValue.serverTimestamp(),

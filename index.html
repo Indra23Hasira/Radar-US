@@ -329,6 +329,9 @@ a.stock-row-ticker:hover { color: var(--accent); text-decoration: underline; }
 .bt-factor { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .bt-factor-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
 .bt-factor-spread { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+.v3-box { margin-top: 14px; padding-top: 10px; border-top: 2px solid var(--border); }
+.v3-row { display: grid; grid-template-columns: 22px 64px 1fr auto; gap: 6px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-family: var(--font-mono); font-size: 12px; }
+.v3-row:last-child { border-bottom: none; }
 .wf-box { padding: 4px 0 10px; border-bottom: 2px solid var(--border); margin-bottom: 6px; }
 .wf-verdict { font-size: 12.5px; line-height: 1.55; padding: 8px 10px; border-radius: 6px; background: var(--panel-alt); border: 1px solid var(--border); margin: 6px 0; }
 .wf-chart { width: 100%; height: auto; display: block; margin: 6px 0 2px; }
@@ -648,6 +651,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
     <div class="stock-list" id="stockList">
       <div class="empty-row">menunggu data scan pertama</div>
     </div>
+    <div id="v3List"></div>
   </section>
 
   <!-- BACKTEST -->
@@ -695,6 +699,13 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
         <span class="panel-weight" id="actMeta">belum ada data</span>
       </div>
       <div class="act-controls">
+        <div class="act-control-row">
+          <span class="act-control-label">Sinyal</span>
+          <div class="bt-tabs" id="actSigTabs">
+            <button class="bt-tab active" data-sig="v2">v2 · composite</button>
+            <button class="bt-tab" data-sig="v3">v3 · koreksi tren (bayangan)</button>
+          </div>
+        </div>
         <div class="act-control-row">
           <span class="act-control-label">Sumber</span>
           <div class="bt-tabs" id="actSourceTabs">
@@ -1509,7 +1520,14 @@ function renderWatchlistPanel() {
 // ============================================================================
 // TAB ACTION - simulasi modal 1000 USD ngikutin radar (/action/live & /action/history)
 // ============================================================================
-const actState = { data: { live: null, history: null }, src: "live", pos: "2", mode: "siklus", showAllTrades: false };
+const actState = { data: { live: null, history: null }, src: "live", sig: "v2", pos: "2", mode: "siklus", showAllTrades: false };
+// data yang ditampilkan sesuai pilihan sinyal: v2 = variants; v3 = variantsV3 (simulasi) / v3 (live, tanggal & SPY sendiri)
+function actView() {
+  const d = actState.data[actState.src];
+  if (!d || actState.sig !== "v3") return d;
+  if (actState.src === "history") return d.variantsV3 ? { ...d, variants: d.variantsV3 } : null;
+  return d.v3 ? { ...d, dates: d.v3.dates, spy: d.v3.spy, variants: d.v3.variants } : null;
+}
 const ACT_MODE_LABEL = { siklus: "tunggu semua jual", bergilir: "bergilir" };
 const ACT_WHY = { TP: "TP", SL: "SL", "5H": "5 hari" };
 
@@ -1549,6 +1567,7 @@ function bindActTabs(containerId, attr, key) {
     });
   });
 }
+bindActTabs("actSigTabs", "sig", "sig");
 bindActTabs("actSourceTabs", "src", "src");
 bindActTabs("actPosTabs", "pos", "pos");
 bindActTabs("actModeTabs", "mode", "mode");
@@ -1564,6 +1583,7 @@ const tickerLink = t => `<a class="act-ticker" href="https://finance.yahoo.com/q
 
 function syncActTabs() {
   const set = (id, attr, val) => document.querySelectorAll(`#${id} .bt-tab`).forEach(b => b.classList.toggle("active", b.dataset[attr] === val));
+  set("actSigTabs", "sig", actState.sig);
   set("actSourceTabs", "src", actState.src);
   set("actPosTabs", "pos", actState.pos);
   set("actModeTabs", "mode", actState.mode);
@@ -1620,7 +1640,7 @@ function equityChart(container, dates, eq, spy, capital) {
 
 function renderAction() {
   syncActTabs();
-  const data = actState.data[actState.src];
+  const data = actView();
   const key = `${actState.pos}-${actState.mode}`;
   const bodyEl = document.getElementById("actBody");
   const metaEl = document.getElementById("actMeta");
@@ -1632,7 +1652,9 @@ function renderAction() {
   const v = data?.variants?.[key];
   if (!data || !v || !data.dates?.length) {
     metaEl.textContent = "belum ada data";
-    bodyEl.innerHTML = `<div class="watchlist-empty">${actState.src === "live"
+    bodyEl.innerHTML = `<div class="watchlist-empty">${actState.sig === "v3"
+      ? (actState.src === "live" ? "v3 (mode bayangan) baru dicatat mulai scan harian setelah 2 Des 2026. Kurva live muncul setelah ada scan dengan v3." : "Simulasi 4 tahun v3 muncul setelah workflow Backtest jalan (tiap Minggu atau manual).")
+      : actState.src === "live"
       ? "Simulasi live mulai dari scan 30 Nov 2026 (beli pertama di open 1 Des). Data muncul otomatis setelah scan harian jalan."
       : "Belum ada hasil simulasi 4 tahun - jalan bareng workflow Backtest tiap Minggu, atau trigger manual."}</div>`;
     [openEl, cmpEl, trEl].forEach(el => { el.innerHTML = `<div class="watchlist-empty">-</div>`; });
@@ -1648,7 +1670,7 @@ function renderAction() {
 
   bodyEl.innerHTML = `
     <div class="bt-hint">
-      Modal awal ${fmtUsd(cfg.capital)}. Tiap sinyal beli ${v.nPos} saham dengan skor teratas di open hari bursa berikutnya,
+      Modal awal ${fmtUsd(cfg.capital)}. Tiap sinyal beli ${v.nPos} saham ${actState.sig === "v3" ? "teratas versi <b>v3</b> (momentum 12–1 bln di sepertiga teratas, lalu yang paling turun 5 hari)" : "dengan skor teratas"} di open hari bursa berikutnya,
       ${v.mode === "siklus"
         ? `modal dibagi rata, dan baru beli lagi setelah <b>semua</b> posisi dijual.`
         : `tiap slot pegang 1/${v.nPos} modal, dan begitu satu dijual besoknya langsung diisi saham terbaik berikutnya.`}
@@ -2338,6 +2360,12 @@ async function loadDashboard() {
       });
     }
 
+    // ---------- v3 mode bayangan: koreksi dalam tren kuat (field v3Rank dari stockScan.js) ----------
+    try {
+      const v3Snap = await db.collection("stockScores").doc(date).collection("stocks").where("v3Rank", "<=", 10).orderBy("v3Rank").get();
+      renderV3List(v3Snap.docs.map(d => ({ ticker: d.id, ...d.data() })));
+    } catch (e) { console.warn("v3 list gagal:", e); renderV3List([]); }
+
     renderWatchlistPanel();
 
     const backtestSnap = await db.collection("backtest").doc("latest").get();
@@ -2756,6 +2784,7 @@ function renderWalkForward(d) {
     ${row("Pilih otomatis tiap kuartal (edge rata-rata)", sel)}
     ${row("Pilih otomatis tiap kuartal (stabilitas / t)", selT)}
     ${row("Composite v2 tetap (formula sekarang)", v2)}
+    ${row("v3 · koreksi dalam tren kuat (mode bayangan)", d.oosV3, " · catatan: v3 dirancang 2 Des 2026 setelah melihat data ini, jadi bukan bukti jujur — bukti jujurnya dari live")}
     ${chart}
     <div class="backtest-section-label">Pilihan per kuartal → hasil di kuartal itu</div>
     <table class="act-table"><thead><tr><th>Mulai</th><th>Rata-rata</th><th>Stabilitas</th><th>v2</th></tr></thead><tbody>${folds}</tbody></table>
@@ -2763,6 +2792,20 @@ function renderWalkForward(d) {
     ${cands}
     <div class="bt-hint" style="margin-top:6px"><span class="bt-warn">Edge belum dipotong biaya: top 20 diganti tiap minggu bisa makan ±0,1–0,2%/minggu (fee + selisih harga). Universe = S&amp;P 500 saat ini (bias bertahan hidup) → momentum & pantulan sama-sama kelihatan lebih bagus dari aslinya. Insider &amp; earnings tidak ikut diuji.</span></div>
   </div>`;
+}
+
+// ---------- daftar v3 (mode bayangan) di panel Stock ranking ----------
+function renderV3List(list) {
+  const el = document.getElementById("v3List");
+  if (!el) return;
+  const head = `<div class="backtest-section-label" style="margin-top:0">v3 · koreksi dalam tren kuat <span style="text-transform:none">(mode bayangan)</span></div>
+    <div class="bt-hint">Momentum 12–1 bulan di sepertiga teratas S&amp;P 500, lalu diurutkan dari yang paling turun 5 hari. Dicatat live berdampingan dengan v2 (lihat tab Action → Sinyal v3) dan belum menggantikan ranking di atas sampai lolos uji live ±12 minggu.</div>`;
+  if (!list.length) { el.innerHTML = `<div class="v3-box">${head}<div class="watchlist-empty">belum ada: v3 mulai tercatat di scan harian berikutnya</div></div>`; return; }
+  el.innerHTML = `<div class="v3-box">${head}${list.map(s => `
+    <div class="v3-row"><span style="color:var(--text-muted)">${s.v3Rank}</span>
+      <a class="stock-row-ticker" href="https://finance.yahoo.com/quote/${encodeURIComponent(s.ticker)}" target="_blank" rel="noopener">${s.ticker}</a>
+      <span style="color:var(--text-secondary)">5h <span class="trend-down">${s.rs5d ?? "-"}</span> · 12–1 bln <span class="trend-up">${s.mom12_1 != null ? (s.mom12_1 > 0 ? "+" : "") + s.mom12_1.toFixed(0) + "%" : "-"}</span> · ${s.sector ?? ""}</span>
+      <span style="color:var(--text-muted)">v2 ${s.compositeScore ?? "-"}</span></div>`).join("")}</div>`;
 }
 </script>
 </body>
