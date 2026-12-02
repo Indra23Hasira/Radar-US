@@ -400,6 +400,11 @@ a.act-ticker:hover { color: var(--accent); text-decoration: underline; }
 .act-table td { padding: 8px 4px; border-bottom: 1px solid var(--border); }
 .act-table tr:last-child td { border-bottom: none; }
 .act-table tr.selected td { color: var(--accent); }
+/* Alokasi optimal (efficient frontier) */
+.opt-chart { width: 100%; height: auto; display: block; }
+.opt-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--text-secondary); margin: 6px 0 2px; }
+.opt-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.opt-w { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
 .act-table tbody tr { cursor: pointer; }
 .act-table tbody tr:hover td { background: var(--panel-alt); }
 .act-more { margin-top: 10px; width: 100%; }
@@ -518,14 +523,14 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
     grid-template-areas: "sim pos trades" "sim cmp trades";
   }
   #paneEtf {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.25fr) minmax(0, 0.8fr);
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-areas: "etflist mix sum";
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.25fr) minmax(0, 0.95fr);
+    grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-areas: "etflist mix opt" "etflist mix sum";
   }
   .a-regime { grid-area: regime; } .a-sector { grid-area: sector; } .a-ranking { grid-area: ranking; }
   .a-backtest { grid-area: backtest; } .a-history { grid-area: history; } .a-watch { grid-area: watch; }
   .a-sim { grid-area: sim; } .a-pos { grid-area: pos; } .a-cmp { grid-area: cmp; } .a-trades { grid-area: trades; }
-  .a-etflist { grid-area: etflist; } .a-mix { grid-area: mix; } .a-sum { grid-area: sum; }
+  .a-etflist { grid-area: etflist; } .a-mix { grid-area: mix; } .a-sum { grid-area: sum; } .a-opt { grid-area: opt; }
   .act-stats { grid-template-columns: repeat(3, 1fr); }
 }
 @media (min-width: 1100px) and (max-height: 700px) {
@@ -767,6 +772,14 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
         </div>
       </div>
       <div id="etfBody"><div class="watchlist-empty">memuat...</div></div>
+    </section>
+
+    <section class="panel a-opt">
+      <div class="panel-head">
+        <span class="panel-title">Alokasi optimal</span>
+        <span class="panel-weight">efficient frontier · Markowitz</span>
+      </div>
+      <div id="etfOpt"><div class="watchlist-empty">-</div></div>
     </section>
 
     <section class="panel a-mix">
@@ -1980,7 +1993,8 @@ function renderMix(ctx) {
   const amounts = Object.fromEntries(Object.entries(mixState.amounts).filter(([k, v]) => v > 0 && ctx.data.etfs[k]));
   const myTotal = Object.values(amounts).reduce((s, v) => s + v, 0);
   const mine = myTotal ? [{ key: "mine", label: "Portofolio saya", color: "VWO", w: Object.fromEntries(Object.entries(amounts).map(([k, v]) => [k, (v / myTotal) * 100])) }] : [];
-  const all = [...mine, ...MIX_PRESETS].map(p => ({ ...p, res: simulateMix(p.w, ctx) }));
+  const presets = [...MIX_PRESETS, ...(ctx.optPresets || [])];
+  const all = [...mine, ...presets].map(p => ({ ...p, res: simulateMix(p.w, ctx) }));
   const ok = all.filter(p => p.res && !p.res.missing);
   const missing = all.filter(p => p.res?.missing);
   const lines = ok.map(p => {
@@ -1990,7 +2004,7 @@ function renderMix(ctx) {
     return { key: p.label, color: etfColor(p.color), pts };
   });
   const descr = w => Object.entries(w).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v)}%`).join(" · ");
-  const target = MIX_PRESETS.find(p => p.key === mixState.target) || MIX_PRESETS[0];
+  const target = presets.find(p => p.key === mixState.target) || MIX_PRESETS[0];
   const gap = myTotal ? allocationGap(amounts, target, mixState.dca) : null;
 
   el.innerHTML = `
@@ -2025,7 +2039,7 @@ function renderMix(ctx) {
     ${missing.length ? `<div class="bt-hint" style="margin-top:8px">Gak bisa dihitung di periode ini (histori ETF-nya belum cukup): ${missing.map(p => `${p.label} (${p.res.missing})`).join(", ")}. Pilih periode lebih pendek.</div>` : ""}
 
     <div class="backtest-section-label">3. Bandingkan dengan target alokasi</div>
-    <div class="bt-tabs" id="mixTargetTabs">${MIX_PRESETS.map(p => `<button class="bt-tab${p.key === target.key ? " active" : ""}" data-t="${p.key}">${p.label}</button>`).join("")}</div>
+    <div class="bt-tabs" id="mixTargetTabs">${presets.map(p => `<button class="bt-tab${p.key === target.key ? " active" : ""}" data-t="${p.key}">${p.label}</button>`).join("")}</div>
     ${!gap ? `<div class="watchlist-empty">isi nominal portofolio di bagian 1 dulu</div>` : `
       <table class="act-table">
         <thead><tr><th>ETF</th><th>Sekarang</th><th>Target</th><th>Saran</th></tr></thead>
@@ -2133,11 +2147,13 @@ function renderEtf() {
 
   // simulasi portofolio gabungan - pakai kalender bursa AS (VTI) sebagai grid
   const trCache = {};
-  renderMix({
+  const ctx = {
     data, startDay, endDay,
     grid: (data.etfs.VTI || list[0]).d,
     trOf: k => (trCache[k] ||= etfTotalReturn(data.etfs[k], data.etfs[k].div.length ? tax : 0))
-  });
+  };
+  ctx.optPresets = renderOpt(ctx);
+  renderMix(ctx);
 
   // ---------- ringkasan otomatis dari angka periode ini ----------
   const by = Object.fromEntries(ok.map(r => [r.e.key, r]));
@@ -2337,6 +2353,7 @@ function renderMacroBox(m) {
   const box = document.getElementById("macroBox");
   if (!box) return;
   if (!m) { box.hidden = true; return; }
+  window.latestMacro = m;
   box.hidden = false;
   const fmt = (v, dp = 2) => (v == null ? "–" : Number(v).toFixed(dp));
   const sign = v => (v == null ? "" : v >= 0 ? "+" : "");
@@ -2456,6 +2473,211 @@ function monteCarloHtml(v) {
     ${m.n < 30 ? `<div class="bt-hint bt-warn" style="margin:0">Trade baru ${m.n}: rentang ini masih kasar, tunggu ≥30 trade.</div>` : ""}
     <div class="bt-hint" style="margin:0">Monte Carlo cuma mengacak trade yang sudah terjadi. Kalau kondisi pasar ke depan beda (misal skor radar berhenti bekerja), rentang ini juga gak berlaku.</div>
   </div>`;
+}
+
+// ============================================================================
+// ALOKASI OPTIMAL (Markowitz / efficient frontier) — semua dihitung di browser
+// dari data total return yang sama (periode & pajak dividen ikut pilihan di atas).
+//
+// Universe sengaja cuma ETF yang isinya TIDAK tumpang tindih (VTI/VEA/VWO, opsional JEPQ):
+// VT = trio itu sendiri, VOO/CSPX/VUAA ⊂ VTI → kalau ikut dioptimasi, matriks kovariansnya
+// hampir singular dan hasilnya acak.
+// Optimasi = coba SEMUA kombinasi bobot kelipatan 1% (3–4 ETF → ≤ ±177 ribu kombinasi),
+// jadi hasilnya eksak tanpa solver.
+// ============================================================================
+const OPT_UNIVERSES = [
+  { key: "trio", label: "VTI · VEA · VWO", keys: ["VTI", "VEA", "VWO"] },
+  { key: "trioJepq", label: "+ JEPQ", keys: ["VTI", "VEA", "VWO", "JEPQ"] }
+];
+const optState = { universe: "trio", cap: "100" };
+try { Object.assign(optState, JSON.parse(localStorage.getItem("radarUsOpt") || "{}")); } catch (e) {}
+const saveOpt = () => { try { localStorage.setItem("radarUsOpt", JSON.stringify(optState)); } catch (e) {} };
+
+// return harian sejajar (kalender VTI) → mu & kovarians tahunan
+function optInputs(ctx, keys, startDay) {
+  for (const k of keys) { const e = ctx.data.etfs[k]; if (!e || e.d[0] > startDay + 7) return { missing: k }; }
+  const look = Object.fromEntries(keys.map(k => [k, makeLookup(ctx.data.etfs[k], ctx.trOf(k))]));
+  const rets = keys.map(() => []);
+  let prev = null;
+  for (const d of ctx.grid) {
+    if (d < startDay || d > ctx.endDay) continue;
+    const px = keys.map(k => look[k](d));
+    if (px.some(v => !(v > 0))) continue;
+    if (prev) px.forEach((v, i) => rets[i].push(v / prev[i] - 1));
+    prev = px;
+  }
+  const T = rets[0].length, n = keys.length;
+  if (T < 120) return { short: true };
+  const mean = rets.map(r => r.reduce((a, b) => a + b, 0) / T);
+  const cov = keys.map((_, i) => keys.map((_, j) => {
+    let s = 0; for (let t = 0; t < T; t++) s += (rets[i][t] - mean[i]) * (rets[j][t] - mean[j]);
+    return (s / (T - 1)) * 252;
+  }));
+  const corr = cov.map((row, i) => row.map((v, j) => v / Math.sqrt(cov[i][i] * cov[j][j])));
+  return { keys, n, T, mu: mean.map(m => m * 252), cov, corr };
+}
+
+const pStats = (w, inp) => {
+  let ret = 0, v = 0;
+  for (let i = 0; i < inp.n; i++) { ret += w[i] * inp.mu[i]; for (let j = 0; j < inp.n; j++) v += w[i] * w[j] * inp.cov[i][j]; }
+  return { ret, vol: Math.sqrt(Math.max(v, 0)) };
+};
+
+// semua kombinasi bobot kelipatan 1% (jumlah 100%, tiap ETF ≤ cap)
+function optSearch(inp, cap, rf) {
+  const n = inp.n, steps = 100, capS = Math.round(cap * 100);
+  let minVol = null, maxSh = null;
+  const buckets = new Map(), cloud = [];
+  let count = 0;
+  const w = new Array(n).fill(0);
+  const stride = n <= 3 ? 4 : 120; // ±1.200 titik abu di grafik
+  const visit = () => {
+    const st = pStats(w, inp), sh = (st.ret - rf) / st.vol;
+    if (!minVol || st.vol < minVol.vol) minVol = { w: w.slice(), ...st };
+    if (!maxSh || sh > maxSh.sharpe) maxSh = { w: w.slice(), ...st, sharpe: sh };
+    const b = Math.round(st.ret * 400); // ember tiap 0,25% return
+    const cur = buckets.get(b);
+    if (!cur || st.vol < cur.vol) buckets.set(b, { ...st });
+    if (++count % stride === 0) cloud.push([st.vol, st.ret]);
+  };
+  const rec = (i, left) => {
+    if (i === n - 1) { if (left <= capS) { w[i] = left / steps; visit(); } return; }
+    for (let a = 0; a <= Math.min(left, capS); a++) { w[i] = a / steps; rec(i + 1, left - a); }
+  };
+  rec(0, steps);
+  if (!minVol) return null;
+  // frontier efisien = bagian atas (return ≥ return portofolio volatilitas minimum), vol naik monoton
+  const frontier = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([, p]) => p).filter(p => p.ret >= minVol.ret - 1e-9);
+  const eff = []; let lastVol = -1;
+  for (const p of frontier) if (p.vol > lastVol) { eff.push(p); lastVol = p.vol; }
+  return { minVol, maxSh, frontier: eff, cloud, count };
+}
+
+// risk parity: tiap ETF menyumbang risiko yang sama (gak butuh perkiraan return)
+function riskParity(inp) {
+  const n = inp.n;
+  let w = inp.cov.map((r, i) => 1 / Math.sqrt(r[i]));
+  for (let it = 0; it < 500; it++) {
+    const s = w.reduce((a, b) => a + b, 0); w = w.map(x => x / s);
+    const m = inp.cov.map(row => row.reduce((a, c, j) => a + c * w[j], 0));
+    const rc = w.map((x, i) => x * m[i]), avg = rc.reduce((a, b) => a + b, 0) / n;
+    w = w.map((x, i) => x * Math.pow(avg / rc[i], 0.5));
+  }
+  const s = w.reduce((a, b) => a + b, 0);
+  return w.map(x => x / s);
+}
+
+// bulatkan ke % utuh yang jumlahnya pas 100
+function roundW(keys, w) {
+  const raw = w.map(x => x * 100), fl = raw.map(Math.floor);
+  let left = 100 - fl.reduce((a, b) => a + b, 0);
+  raw.map((x, i) => [x - fl[i], i]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, i]) => fl[i]++);
+  return Object.fromEntries(keys.map((k, i) => [k, fl[i]]).filter(([, v]) => v > 0));
+}
+const wText = w => Object.entries(w).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}%`).join(" · ");
+
+function optChart(res, inp, marks, rf) {
+  const W = 560, H = 250, L = 44, R = 10, Tp = 10, B = 30;
+  const pts = [...res.cloud, ...marks.map(m => [m.vol, m.ret]), ...inp.keys.map((_, i) => [Math.sqrt(inp.cov[i][i]), inp.mu[i]])];
+  let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0]));
+  let y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+  const dx = (x1 - x0) || 0.01, dy = (y1 - y0) || 0.01; x0 -= dx * 0.08; x1 += dx * 0.08; y0 -= dy * 0.08; y1 += dy * 0.1;
+  const X = v => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = v => Tp + ((y1 - v) / (y1 - y0)) * (H - Tp - B);
+  const tk = (a, b) => [a + (b - a) * 0.1, (a + b) / 2, b - (b - a) * 0.1];
+  const mono = 'font-family="JetBrains Mono, monospace"';
+  const ms = res.maxSh;
+  return `<svg class="opt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Efficient frontier">
+    <defs><clipPath id="optClip"><rect x="${L}" y="${Tp}" width="${W - L - R}" height="${H - Tp - B}"/></clipPath></defs>
+    ${tk(y0, y1).map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)"/><text x="${L - 5}" y="${Y(v) + 3}" text-anchor="end" font-size="10" fill="var(--text-muted)" ${mono}>${(v * 100).toFixed(0)}%</text>`).join("")}
+    ${tk(x0, x1).map(v => `<text x="${X(v)}" y="${H - 14}" text-anchor="middle" font-size="10" fill="var(--text-muted)" ${mono}>${(v * 100).toFixed(0)}%</text>`).join("")}
+    <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle" font-size="10" fill="var(--text-muted)">risiko (volatilitas/thn) →</text>
+    <text x="10" y="${Tp + 4}" font-size="10" fill="var(--text-muted)" transform="rotate(90 10 ${Tp + 4})">return/thn →</text>
+    ${res.cloud.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.4" fill="var(--text-muted)" opacity=".35"/>`).join("")}
+    <line clip-path="url(#optClip)" x1="${X(x0)}" y1="${Y(rf + ms.sharpe * x0)}" x2="${X(x1)}" y2="${Y(rf + ms.sharpe * x1)}" stroke="var(--watch)" stroke-dasharray="3 4" opacity=".6"/>
+    <path d="${res.frontier.map((p, i) => `${i ? "L" : "M"}${X(p.vol).toFixed(1)},${Y(p.ret).toFixed(1)}`).join("")}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+    ${inp.keys.map((k, i) => `<circle cx="${X(Math.sqrt(inp.cov[i][i]))}" cy="${Y(inp.mu[i])}" r="4" fill="${etfColor(k)}"/><text x="${X(Math.sqrt(inp.cov[i][i])) + 6}" y="${Y(inp.mu[i]) + 3}" font-size="10" fill="${etfColor(k)}" ${mono}>${k}</text>`).join("")}
+    ${marks.map(m => `<circle cx="${X(m.vol)}" cy="${Y(m.ret)}" r="5.5" fill="none" stroke="${m.color}" stroke-width="2"/>`).join("")}
+  </svg>`;
+}
+
+function renderOpt(ctx) {
+  const el = document.getElementById("etfOpt");
+  if (!el) return [];
+  const uni = OPT_UNIVERSES.find(u => u.key === optState.universe) || OPT_UNIVERSES[0];
+  const cap = Number(optState.cap) / 100;
+  const rf = (window.latestMacro?.fedFunds ?? 4) / 100;
+  const controls = `
+    <div class="act-controls">
+      <div class="act-control-row"><span class="act-control-label">ETF</span>
+        <div class="bt-tabs" id="optUniTabs">${OPT_UNIVERSES.map(u => `<button class="bt-tab${u.key === uni.key ? " active" : ""}" data-u="${u.key}">${u.label}</button>`).join("")}</div></div>
+      <div class="act-control-row"><span class="act-control-label">Maks per ETF</span>
+        <div class="bt-tabs" id="optCapTabs">${["100", "80", "60"].map(c => `<button class="bt-tab${c === optState.cap ? " active" : ""}" data-c="${c}">${c === "100" ? "bebas" : c + "%"}</button>`).join("")}</div></div>
+    </div>`;
+  const bind = () => {
+    el.querySelectorAll("#optUniTabs .bt-tab").forEach(b => b.addEventListener("click", () => { optState.universe = b.dataset.u; saveOpt(); renderEtf(); }));
+    el.querySelectorAll("#optCapTabs .bt-tab").forEach(b => b.addEventListener("click", () => { optState.cap = b.dataset.c; saveOpt(); renderEtf(); }));
+  };
+  const keys = uni.keys.filter(k => ctx.data.etfs[k]);
+  const inp = optInputs(ctx, keys, ctx.startDay);
+  if (inp.missing || inp.short) {
+    el.innerHTML = controls + `<div class="watchlist-empty">${inp.missing ? `${inp.missing} belum punya histori sepanjang periode ini (JEPQ baru ada sejak Mei 2022). Pilih periode 1 atau 3 tahun.` : "Data periode ini terlalu pendek."}</div>`;
+    bind(); return [];
+  }
+  const capEff = Math.max(cap, 1 / keys.length);
+  const res = optSearch(inp, capEff, rf);
+  const rp = riskParity(inp);
+  const rpSt = pStats(rp, inp);
+  const pre = [
+    { key: "optMinVol", label: "Min. risiko", color: "VEA", wArr: res.minVol.w, st: res.minVol,
+      why: "naik-turun paling kecil. Cuma pakai kovarians, gak butuh tebakan return → paling stabil." },
+    { key: "optRp", label: "Risk parity", color: "VWO", wArr: rp, st: rpSt,
+      why: "tiap ETF menyumbang risiko sama besar. Juga gak butuh tebakan return." },
+    { key: "optMaxSh", label: "Max Sharpe", color: "JEPQ", wArr: res.maxSh.w, st: res.maxSh,
+      why: "return per risiko tertinggi DI MASA LALU. Paling sensitif periode: biasanya menumpuk di ETF yang kebetulan juara." }
+  ].map(p => ({ ...p, w: roundW(keys, p.wArr) }));
+  const markColor = k => (k === "optMinVol" ? "var(--up)" : k === "optRp" ? "#60A5FA" : "var(--watch)");
+
+  // trio 60/30/10 & portofolio saya sebagai titik pembanding (kalau isinya masuk universe)
+  const toArr = w => { const s = Object.values(w).reduce((a, b) => a + b, 0); return keys.map(k => (w[k] || 0) / s); };
+  const marks = pre.map(p => ({ vol: p.st.vol, ret: p.st.ret, color: markColor(p.key) }));
+  const trioSt = pStats(toArr({ VTI: 60, VEA: 30, VWO: 10 }), inp);
+  marks.push({ vol: trioSt.vol, ret: trioSt.ret, color: "var(--text-secondary)" });
+  let mineSt = null;
+  const amt = { ...mixState.amounts };
+  if (amt.VT) { amt.VTI = (amt.VTI || 0) + amt.VT * 0.6; amt.VEA = (amt.VEA || 0) + amt.VT * 0.3; amt.VWO = (amt.VWO || 0) + amt.VT * 0.1; delete amt.VT; }
+  const amtKeys = Object.keys(amt).filter(k => amt[k] > 0);
+  if (amtKeys.length && amtKeys.every(k => keys.includes(k))) { mineSt = pStats(toArr(amt), inp); marks.push({ vol: mineSt.vol, ret: mineSt.ret, color: "#F472B6" }); }
+
+  // stabilitas: Max Sharpe di periode lain
+  const stab = [1, 3, 5, 10].map(y => {
+    const sd = ctx.endDay - Math.round(y * 365.25);
+    const ii = optInputs(ctx, keys, sd);
+    if (ii.missing || ii.short) return null;
+    const r = optSearch(ii, capEff, rf);
+    return `${y} thn: ${wText(roundW(keys, r.maxSh.w))}`;
+  }).filter(Boolean);
+
+  const corrRows = keys.map((a, i) => keys.map((b, j) => j > i ? `${a}–${b} ${inp.corr[i][j].toFixed(2)}` : null)).flat().filter(Boolean);
+  el.innerHTML = controls + `
+    <div class="bt-hint">Dari ${res.count.toLocaleString("id-ID")} kombinasi bobot (kelipatan 1%${capEff < 1 ? `, maks ${Math.round(capEff * 100)}% per ETF` : ""}), periode &amp; pajak dividen ikut pilihan di atas. Titik abu = contoh kombinasi, garis = <b>efficient frontier</b> (return tertinggi untuk tiap tingkat risiko). Garis putus kuning = garis Sharpe dari bunga bebas risiko ${(rf * 100).toFixed(2)}% (Fed Funds).</div>
+    ${optChart(res, inp, marks, rf)}
+    <div class="opt-legend">
+      <span><i style="background:var(--up)"></i>Min. risiko</span><span><i style="background:#60A5FA"></i>Risk parity</span><span><i style="background:var(--watch)"></i>Max Sharpe</span>
+      <span><i style="background:var(--text-secondary)"></i>Trio 60/30/10</span>${mineSt ? `<span><i style="background:#F472B6"></i>Portofolio saya</span>` : ""}
+    </div>
+    <table class="act-table" style="margin-top:8px">
+      <thead><tr><th>Alokasi</th><th>Return/thn</th><th>Risiko</th><th>Sharpe</th></tr></thead>
+      <tbody>${pre.map(p => `<tr style="cursor:default"><td><span style="color:${markColor(p.key)}">●</span> ${p.label}<div class="opt-w">${wText(p.w)}</div><div class="opt-w">${p.why}</div></td>
+        <td class="${pctClass(p.st.ret)}">${pct1(p.st.ret)}</td><td>${pctPlain(p.st.vol)}</td><td>${((p.st.ret - rf) / p.st.vol).toFixed(2)}</td></tr>`).join("")}
+        <tr style="cursor:default"><td><span style="color:var(--text-secondary)">●</span> Trio 60/30/10<div class="opt-w">±porsi pasar dunia (seperti VT)</div></td><td class="${pctClass(trioSt.ret)}">${pct1(trioSt.ret)}</td><td>${pctPlain(trioSt.vol)}</td><td>${((trioSt.ret - rf) / trioSt.vol).toFixed(2)}</td></tr>
+        ${mineSt ? `<tr style="cursor:default" class="selected"><td><span style="color:#F472B6">●</span> Portofolio saya</td><td>${pct1(mineSt.ret)}</td><td>${pctPlain(mineSt.vol)}</td><td>${((mineSt.ret - rf) / mineSt.vol).toFixed(2)}</td></tr>` : ""}
+      </tbody>
+    </table>
+    <div class="bt-hint" style="margin-top:8px"><b>Max Sharpe kalau periodenya diganti:</b><br>${stab.join("<br>")}<br>Kalau komposisinya loncat-loncat begini, artinya Max Sharpe cuma "mengejar juara masa lalu". Untuk DCA jangka panjang, Min. risiko / Risk parity / Trio lebih bisa dipegang.</div>
+    <div class="bt-hint">Korelasi harian: ${corrRows.join(" · ")} (1 = selalu searah; makin kecil, makin besar manfaat diversifikasi).</div>
+    <div class="bt-hint">Ketiga alokasi ini otomatis masuk ke pilihan <b>target</b> di panel "Portofolio saya" (bagian 2 &amp; 3), jadi bisa langsung dibandingkan dan dipakai buat bagi setoran. Return di tabel ini = rata-rata aritmetika tahunan (bukan CAGR), dihitung dari masa lalu; bukan saran beli.</div>`;
+  bind();
+  return pre.map(p => ({ key: p.key, label: p.label, color: p.color, w: p.w }));
 }
 </script>
 </body>
