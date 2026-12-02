@@ -646,7 +646,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
   <section class="panel a-ranking">
     <div class="panel-head">
       <span class="panel-title">Stock ranking</span>
-      <span class="panel-weight">composite score · formula v2</span>
+      <span class="panel-weight" id="rankingMeta">composite score · formula v2</span>
     </div>
     <div class="stock-list" id="stockList">
       <div class="empty-row">menunggu data scan pertama</div>
@@ -1520,7 +1520,14 @@ function renderWatchlistPanel() {
 // ============================================================================
 // TAB ACTION - simulasi modal 1000 USD ngikutin radar (/action/live & /action/history)
 // ============================================================================
-const actState = { data: { live: null, history: null }, src: "live", sig: "v2", pos: "2", mode: "siklus", showAllTrades: false };
+// ============================================================================
+// SAKLAR SINYAL UTAMA — "v2" (composite) atau "v3" (koreksi dalam tren kuat, lib/pullback.js).
+// Menentukan urutan daftar utama di panel Stock ranking & sinyal default di tab Action.
+// Diubah ke "v3" HANYA kalau lolos evaluasi live (kriteria di dokumen proyek, 2 Des 2026).
+// Balik ke "v2" = ganti 1 baris ini.
+// ============================================================================
+const MAIN_SIGNAL = "v2";
+const actState = { data: { live: null, history: null }, src: "live", sig: MAIN_SIGNAL, pos: "2", mode: "siklus", showAllTrades: false };
 // data yang ditampilkan sesuai pilihan sinyal: v2 = variants; v3 = variantsV3 (simulasi) / v3 (live, tanggal & SPY sendiri)
 function actView() {
   const d = actState.data[actState.src];
@@ -2296,7 +2303,11 @@ async function loadDashboard() {
       });
     }
 
-    const stockSnap = await db.collection("stockScores").doc(date).collection("stocks").orderBy("compositeScore", "desc").limit(20).get();
+    const stocksCol = db.collection("stockScores").doc(date).collection("stocks");
+    let stockSnap = MAIN_SIGNAL === "v3" ? await stocksCol.where("v3Rank", "<=", 20).orderBy("v3Rank").get() : null;
+    if (!stockSnap || stockSnap.empty) stockSnap = await stocksCol.orderBy("compositeScore", "desc").limit(20).get(); // v2, atau cadangan kalau scan belum punya v3Rank
+    const usingV3 = MAIN_SIGNAL === "v3" && stockSnap.docs[0]?.data().v3Rank != null;
+    document.getElementById("rankingMeta").textContent = usingV3 ? "v3 · koreksi dalam tren kuat (urut v3Rank)" : "composite score · formula v2";
     if (!stockSnap.empty) {
       // ---------- Historical tracking: bandingin score sekarang vs N scan sebelumnya ----------
       // idealnya bandingin ke 3 scan lalu, tapi kalau histori belum cukup, pakai scan paling awal yang ada
@@ -2362,9 +2373,14 @@ async function loadDashboard() {
 
     // ---------- v3 mode bayangan: koreksi dalam tren kuat (field v3Rank dari stockScan.js) ----------
     try {
-      const v3Snap = await db.collection("stockScores").doc(date).collection("stocks").where("v3Rank", "<=", 10).orderBy("v3Rank").get();
-      renderV3List(v3Snap.docs.map(d => ({ ticker: d.id, ...d.data() })));
-    } catch (e) { console.warn("v3 list gagal:", e); renderV3List([]); }
+      if (usingV3) {
+        const v2Snap = await stocksCol.orderBy("compositeScore", "desc").limit(10).get();
+        renderV3List(v2Snap.docs.map(d => ({ ticker: d.id, ...d.data() })), true);
+      } else {
+        const v3Snap = await stocksCol.where("v3Rank", "<=", 10).orderBy("v3Rank").get();
+        renderV3List(v3Snap.docs.map(d => ({ ticker: d.id, ...d.data() })));
+      }
+    } catch (e) { console.warn("daftar pembanding gagal:", e); renderV3List([]); }
 
     renderWatchlistPanel();
 
@@ -2795,9 +2811,17 @@ function renderWalkForward(d) {
 }
 
 // ---------- daftar v3 (mode bayangan) di panel Stock ranking ----------
-function renderV3List(list) {
+function renderV3List(list, v2Mode = false) {
   const el = document.getElementById("v3List");
   if (!el) return;
+  if (v2Mode) {
+    el.innerHTML = `<div class="v3-box"><div class="backtest-section-label" style="margin-top:0">Pembanding · composite v2 (formula lama)</div>
+      <div class="bt-hint">Ranking utama di atas sudah memakai v3. Ini 10 teratas versi v2 untuk pembanding.</div>
+      ${list.map((s, k) => `<div class="v3-row"><span style="color:var(--text-muted)">${k + 1}</span>
+        <a class="stock-row-ticker" href="https://finance.yahoo.com/quote/${encodeURIComponent(s.ticker)}" target="_blank" rel="noopener">${s.ticker}</a>
+        <span style="color:var(--text-secondary)">5h ${s.rs5d ?? "-"} · ${s.sector ?? ""}</span><span style="color:var(--text-muted)">v2 ${s.compositeScore ?? "-"}</span></div>`).join("")}</div>`;
+    return;
+  }
   const head = `<div class="backtest-section-label" style="margin-top:0">v3 · koreksi dalam tren kuat <span style="text-transform:none">(mode bayangan)</span></div>
     <div class="bt-hint">Momentum 12–1 bulan di sepertiga teratas S&amp;P 500, lalu diurutkan dari yang paling turun 5 hari. Dicatat live berdampingan dengan v2 (lihat tab Action → Sinyal v3) dan belum menggantikan ranking di atas sampai lolos uji live ±12 minggu.</div>`;
   if (!list.length) { el.innerHTML = `<div class="v3-box">${head}<div class="watchlist-empty">belum ada: v3 mulai tercatat di scan harian berikutnya</div></div>`; return; }
