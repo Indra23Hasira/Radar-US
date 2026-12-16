@@ -58,7 +58,8 @@ export async function fetchSp500() {
       const f = parseCsvLine(line);
       const gicsSector = f[col("GICS Sector")];
       return {
-        ticker: (f[col("Symbol")] || "").trim(),
+        // Yahoo nulis kelas saham pakai "-" (BRK-B, BF-B), dataset pakai "." (BRK.B) → disamakan ke format Yahoo
+        ticker: (f[col("Symbol")] || "").trim().replace(/\./g, "-"),
         name: f[col("Security")],
         gicsSector,
         subIndustry: f[col("GICS Sub-Industry")],

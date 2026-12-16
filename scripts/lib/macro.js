@@ -1,6 +1,7 @@
 // Makro global dari FRED (Federal Reserve Bank of St. Louis) + Yahoo Finance.
-// FRED diambil lewat endpoint CSV publik (fredgraph.csv) — gratis, TANPA API key,
-// jadi gak perlu secret tambahan di GitHub Actions.
+// FRED diambil lewat API resmi (api.stlouisfed.org) kalau secret FRED_API_KEY ada —
+// key-nya gratis. Cadangan: endpoint CSV publik (fredgraph.csv) tanpa key; sejak
+// Des 2026 endpoint CSV ini sering menggantung/menolak klien otomatis (GitHub Actions).
 //
 // File ini dipakai bareng (salinan identik) oleh:
 //   - Radar US  : scripts/lib/macro.js         → field `macro` di /marketRegime/{date}
@@ -11,6 +12,9 @@
 // Bobotnya heuristik; baru boleh dipakai sebagai filter setelah diuji di backtest.
 
 const FRED_URL = id => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${isoDaysAgo(800)}`;
+const FRED_KEY = (process.env.FRED_API_KEY || "").trim();
+const FRED_API_URL = id => `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(id)}` +
+  `&observation_start=${isoDaysAgo(800)}&file_type=json&api_key=${encodeURIComponent(FRED_KEY)}`;
 const YAHOO_URL = s => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=3mo&interval=1d`;
 
 function isoDaysAgo(n) {
@@ -21,7 +25,8 @@ async function fetchText(url, tries = 3) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" } });
+      // batas waktu per percobaan: sumber yang menggantung gagal cepat, bukan makan menit-menit
+      const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.text();
     } catch (err) {
@@ -34,6 +39,21 @@ async function fetchText(url, tries = 3) {
 
 // → [{ date: 'YYYY-MM-DD', value: number }] urut lama → baru, nilai kosong/"." dibuang
 export async function fetchFred(id) {
+  if (FRED_KEY) {
+    try {
+      const json = JSON.parse(await fetchText(FRED_API_URL(id)));
+      const out = [];
+      for (const o of json.observations || []) {
+        const v = parseFloat(o.value);
+        if (o.date && Number.isFinite(v)) out.push({ date: o.date, value: v });
+      }
+      if (out.length) return out;
+      throw new Error("data kosong");
+    } catch (err) {
+      // pesan error sengaja TANPA URL, supaya API key tidak pernah tercetak di log
+      console.warn(`FRED API ${id} gagal (${err.name === "TimeoutError" ? "timeout" : err.message}), coba CSV publik`);
+    }
+  }
   const text = await fetchText(FRED_URL(id));
   const rows = text.trim().split(/\r?\n/).slice(1);
   const out = [];

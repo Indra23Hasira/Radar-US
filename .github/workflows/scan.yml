@@ -27,6 +27,9 @@ jobs:
         run: node scan.js
         env:
           FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+          # makro FRED lewat API resmi (key gratis). Kalau secret belum diisi, otomatis pakai CSV publik.
+          # Settings → Secrets and variables → Actions → FRED_API_KEY (boleh key yang sama dengan Radar IDX)
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
 
       - name: Run stock-level scan (RS, industry, volume, insider)
         working-directory: scripts
