@@ -2,14 +2,29 @@ name: ETF 3x
 
 on:
   schedule:
-    # 21:25 UTC Senin–Jumat = 04:25 WIB, setelah pasar AS tutup (21:00 UTC saat EST, 20:00 UTC saat EDT)
+    # Jadwal utama 21:25 UTC = 04:25 WIB, setelah pasar AS tutup.
+    # GitHub sering telat berjam-jam (Des 2026: 3–18 jam), jadi ada jadwal cadangan sampai siang UTC
+    # supaya sinyal BELI tetap sampai sebelum bursa buka (21:30 WIB). Tiap pesan Telegram cuma
+    # dikirim sekali (dicatat di Firestore /lev3x/notify), jadi run cadangan tidak kirim ulang.
     - cron: "25 21 * * 1-5"
-  workflow_dispatch: {}
+    - cron: "47 0 * * 2-6"
+    - cron: "13 4 * * 2-6"
+    - cron: "37 7 * * 2-6"
+    - cron: "17 11 * * 2-6"
+  workflow_dispatch:
+    inputs:
+      test_telegram:
+        description: "Kirim pesan tes/status ke Telegram"
+        type: boolean
+        default: false
 
 jobs:
   lev3x:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: lev3x
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
@@ -22,8 +37,23 @@ jobs:
         run: npm install
 
       # TECL & SOXL: sinyal hari ini, akun live $1.000, backtest walk-forward (hasil ke /lev3x/latest)
+      # + notifikasi Telegram (bot sama dengan Radar BTC/XAU/DayTrade)
       - name: Hitung ETF 3x
         working-directory: scripts
-        run: node lev3x.js
+        run: node lev3x.js ${{ inputs.test_telegram && '--test-telegram' || '' }}
         env:
           FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      - name: Kabari Telegram kalau gagal
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -z "$TELEGRAM_BOT_TOKEN" ] && exit 0
+          curl -s --max-time 20 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=⚠️ [US] ETF 3x gagal jalan — sinyal hari ini belum dicek. Run berikutnya akan coba lagi. ${RUN_URL}" > /dev/null

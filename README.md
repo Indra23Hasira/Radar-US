@@ -120,7 +120,7 @@ Urutan tabel di dashboard **murni by composite score** (sejak v2, Below MA50 jad
 - [x] Uji historis ~4 tahun untuk komponen berbasis harga + formula v2
 - [x] Tab Action: simulasi modal 1000 USD (live + mundur 4 tahun), grafik vs SPY, 4 varian strategi
 - [x] Tab ETF: perbandingan ETF jangka panjang (return setelah pajak dividen, DCA, drawdown)
-- [ ] Notifikasi harian (belum - kandidat: Telegram bot, paling gampang setup-nya)
+- [x] Notifikasi Telegram ETF 3x (BELI / posisi dibuka / besok hari terakhir / terjual)
 
 ## Backtest (v2)
 
@@ -213,3 +213,19 @@ Perbandingan ETF buat investasi jangka panjang: VTI, VEA, VWO (DCA di Pluang), V
 - Per ETF: return per tahun, total, turun maksimum, volatilitas, yield 12 bulan, biaya, dan simulasi DCA $100 tiap awal bulan.
 - Portofolio saya: isi nominal per ETF → persen alokasi asli dihitung otomatis dan ikut disimulasikan bareng Trio 60/30/10, VT saja, Trio + JEPQ 20%, Trio + VOO 20% (modal $1000 rebalance tiap awal tahun + DCA $100/bulan). Nominal cuma disimpan di localStorage browser, gak ke Firestore.
 - Bandingkan dengan target: pilih salah satu alokasi di atas sebagai target → saran per ETF (tambah / sudah pas / tahan dulu / stop tambah) dan pembagian setoran bulan depan biar makin dekat ke target tanpa jual. VT dihitung sebagai VTI 60 / VEA 30 / VWO 10 kalau target gak pakai VT.
+
+## Notifikasi Telegram — ETF 3x (Des 2026)
+
+`scripts/lib/lev3xNotify.js`, dipanggil `lev3x.js` tiap run. Mengikuti akun simulasi **live** TECL & SOXL. Bot & chat sama dengan Radar BTC / XAU / DayTrade (label pesan `[US]`).
+
+| Pesan | Kapan |
+|---|---|
+| 🟢 SINYAL BELI | sinyal di close terakhir → beli di open sesi berikutnya (kisaran TP/SL, perkiraan lembar) |
+| ✅ POSISI DIBUKA | simulasi baru beli → harga beli + level TP/SL persis buat dipasang di IBKR (GTC) |
+| ⏰ BESOK HARI TERAKHIR | sesi berikutnya = hari ke-`hold` → jual sebelum tutup kalau belum kena (MOC) |
+| 🟢/🔴 TERJUAL | posisi ditutup → hasil + modal simulasi |
+| ⚠️ gagal jalan | workflow gagal |
+
+- Workflow `lev3x.yml` dijadwalkan 5x (21:25, 00:47, 04:13, 07:37, 11:17 UTC) karena jadwal GitHub sering telat berjam-jam. Tiap kejadian cuma dikirim sekali (dicatat di Firestore `/lev3x/notify`). Pesan BELI yang terkirim setelah bursa buka diberi tanda ⚠️.
+- Secret yang dibutuhkan di repo ini: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Kalau kosong, perhitungan tetap jalan, pesan dilewati.
+- Tes: Actions → ETF 3x → Run workflow → centang "Kirim pesan tes/status ke Telegram". Lokal: `node lev3x.js --local --test-telegram` (pesan cuma dicetak).
