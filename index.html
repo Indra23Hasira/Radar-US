@@ -2902,7 +2902,7 @@ function renderV3List(list, v2Mode = false) {
 // TAB ETF 3x (/lev3x/latest dari scripts/lev3x.js) — TECL & SOXL, swing singkat
 // "beli saat indeks turun", akun simulasi $1.000 dengan komisi IBKR Pro Fixed.
 // ============================================================================
-const l3State = { data: null, etf: "TECL", src: "live", showAll: false };
+const l3State = { data: null, etf: "TECL", src: "live", showAll: false, calc: { etf: null, px: "", sh: "", date: null } };
 const l3Day = d => Math.floor(Date.parse(d + "T00:00:00Z") / 864e5);
 const L3_WHY = { TP: "TP", SL: "SL", Waktu: "batas hari" };
 function l3Bind(id, attr, key) {
@@ -2924,6 +2924,73 @@ async function loadLev() {
     l3State.data = d;
   } catch (err) { console.error("Gagal load ETF 3x:", err); }
   renderLev();
+}
+
+// ---------- kalkulator order: harga beli asli → TP/SL & hari terakhir ----------
+// libur bursa AS (NYSE) — dipakai buat hitung hari bursa ke-N. Perbarui tiap tahun.
+const US_HOLIDAYS = new Set([
+  "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
+  "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"
+]);
+const isTradingDay = d => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return w !== 0 && w !== 6 && !US_HOLIDAYS.has(d); };
+function addTradingDays(d, n) {
+  const t = new Date(d + "T12:00:00Z");
+  while (n > 0) { t.setUTCDate(t.getUTCDate() + 1); if (isTradingDay(t.toISOString().slice(0, 10))) n--; }
+  return t.toISOString().slice(0, 10);
+}
+const nextTradingDay = d => addTradingDays(d, 1);
+// komisi IBKR Pro Fixed: $0,005/lembar, min $1, maks 1% nilai order
+const l3Fee = (px, sh) => Math.min(Math.max(sh * 0.005, 1), px * sh * 0.01);
+const usd2 = v => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function l3CalcHtml(D) {
+  const c = l3State.calc;
+  if (!c.etf || !D.etfs[c.etf]) c.etf = D.order[0];
+  if (!c.date) c.date = nextTradingDay(D.etfs[D.order[0]].lastDate);
+  return `
+    <div class="backtest-section-label">Kalkulator order — dari harga belimu sendiri</div>
+    <div class="act-control-row" style="margin-bottom:8px">
+      <span class="act-control-label">ETF</span>
+      <div class="bt-tabs" id="l3CalcEtf" style="margin-bottom:0">${D.order.map(k => `<button class="bt-tab${k === c.etf ? " active" : ""}" data-etf="${k}">${k}</button>`).join("")}</div>
+    </div>
+    <div class="mix-inputs" style="grid-template-columns:repeat(3,1fr)">
+      <label class="mix-input"><span>Harga beli ($)</span><input type="text" inputmode="decimal" id="l3CalcPx" placeholder="mis. 32,03" value="${c.px ? String(c.px).replace(".", ",") : ""}"></label>
+      <label class="mix-input"><span>Jumlah lembar</span><input type="text" inputmode="numeric" id="l3CalcSh" placeholder="mis. 31" value="${c.sh || ""}"></label>
+      <label class="mix-input"><span>Tanggal beli (AS)</span><input type="date" id="l3CalcDate" value="${c.date}"></label>
+    </div>
+    <div id="l3CalcOut" style="margin-top:10px"></div>`;
+}
+
+function l3CalcUpdate(D) {
+  const out = document.getElementById("l3CalcOut");
+  if (!out) return;
+  const c = l3State.calc, e = D.etfs[c.etf], R = e.rule;
+  const px = parseAmount(c.px), sh = Math.floor(parseAmount(c.sh));
+  if (!px) { out.innerHTML = `<div class="bt-hint">Isi harga beli yang terisi di IBKR (lihat di riwayat order). Aturan ${c.etf} sekarang: ${R.label}.</div>`; return; }
+  const lastDay = c.date ? addTradingDays(c.date, R.hold - 1) : null;
+  const row = (label, val, sub = "") => `<div class="act-row-head act-row-sub" style="font-size:13px;margin-top:4px"><span>${label}</span><span><b style="color:var(--text-primary)">${val}</b>${sub ? ` <span class="act-row-sub" style="display:inline">${sub}</span>` : ""}</span></div>`;
+  const fee = sh ? l3Fee(px, sh) : null;
+  out.innerHTML = `<div class="act-plan" style="margin-top:0">
+    ${R.tp ? row(`Jual <b>limit</b> (TP +${R.tp}%)`, usd2(px * (1 + R.tp / 100)), sh ? `untung ±${usd2(sh * px * R.tp / 100 - 2 * fee)}` : "")
+           + row(`Jual <b>stop</b> (SL −${R.sl}%)`, usd2(px * (1 - R.sl / 100)), sh ? `rugi ±${usd2(sh * px * R.sl / 100 + 2 * fee)}` : "")
+           : row("TP / SL", "tidak dipakai", "aturan ini cukup ditahan")}
+    ${lastDay ? row(`Hari terakhir (hari bursa ke-${R.hold})`, fmtDateShort(lastDay), `jual sebelum bursa tutup (04:00 WIB besoknya, 03:00 saat musim panas AS), bisa pakai order MOC`) : ""}
+    ${sh ? row("Modal terpakai", usd2(px * sh + fee), `komisi beli ±${usd2(fee)}`) : ""}
+    ${R.tp ? `<div class="bt-hint" style="margin-top:8px">Pasang dua order jual di atas sebagai <b>GTC</b> (atau satu order bracket/OCA) supaya yang satu batal otomatis kalau yang lain kena.</div>` : ""}
+  </div>`;
+}
+
+function l3CalcBind(D) {
+  const c = l3State.calc;
+  document.querySelectorAll("#l3CalcEtf .bt-tab").forEach(b => b.addEventListener("click", () => {
+    c.etf = b.dataset.etf;
+    document.querySelectorAll("#l3CalcEtf .bt-tab").forEach(x => x.classList.toggle("active", x === b));
+    l3CalcUpdate(D);
+  }));
+  document.getElementById("l3CalcPx")?.addEventListener("input", ev => { c.px = ev.target.value; l3CalcUpdate(D); });
+  document.getElementById("l3CalcSh")?.addEventListener("input", ev => { c.sh = ev.target.value; l3CalcUpdate(D); });
+  document.getElementById("l3CalcDate")?.addEventListener("change", ev => { c.date = ev.target.value; l3CalcUpdate(D); });
+  l3CalcUpdate(D);
 }
 
 function renderLev() {
@@ -2962,7 +3029,8 @@ function renderLev() {
         <span class="bt-factor-spread">${e.underlying} 5h <span class="${pctClass(e.chg5)}">${fmtPct(e.chg5)}</span></span></div>
       <div class="act-row-sub">Aturan aktif ${new Date().getFullYear()}: ${R.label}</div>
       ${act}</div>`;
-  }).join("") + `<div class="bt-hint" style="margin-top:8px">Sinyal dibaca dari close indeks asli. Order dilakukan manual di IBKR. Akun live di sebelah mengikuti aturan ini persis, jadi bisa dicocokkan dengan hasil Anda.</div>`;
+  }).join("") + `<div class="bt-hint" style="margin-top:8px">Sinyal dibaca dari close indeks asli. Order dilakukan manual di IBKR. Akun live di sebelah mengikuti aturan ini persis, jadi bisa dicocokkan dengan hasil Anda.</div>` + l3CalcHtml(D);
+  l3CalcBind(D);
 
   // ---------- 2. akun $1.000 ----------
   const e = D.etfs[l3State.etf];

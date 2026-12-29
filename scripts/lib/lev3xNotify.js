@@ -22,10 +22,19 @@ const pct = v => `${v > 0 ? "+" : ""}${Number(v).toFixed(2).replace(".", ",")}%`
 const tgl = d => { const [y, m, dd] = d.split("-"); return `${Number(dd)} ${BULAN[Number(m) - 1]} ${y}`; };
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// hari bursa berikutnya setelah tanggal `d` (lewati Sabtu/Minggu; libur bursa AS tidak dihitung)
+// libur bursa AS (NYSE) — sama dengan kalkulator order di index.html. Perbarui tiap tahun.
+const US_HOLIDAYS = new Set([
+  "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
+  "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"
+]);
+// hari bursa ke-n setelah tanggal `d` (lewati Sabtu/Minggu & libur bursa AS)
 function nextWeekday(d, n = 1) {
   const t = new Date(d + "T12:00:00Z");
-  while (n > 0) { t.setUTCDate(t.getUTCDate() + 1); const w = t.getUTCDay(); if (w !== 0 && w !== 6) n--; }
+  while (n > 0) {
+    t.setUTCDate(t.getUTCDate() + 1);
+    const w = t.getUTCDay(), iso = t.toISOString().slice(0, 10);
+    if (w !== 0 && w !== 6 && !US_HOLIDAYS.has(iso)) n--;
+  }
   return t.toISOString().slice(0, 10);
 }
 
@@ -87,7 +96,8 @@ export function lev3xEvents(e, a, now = new Date()) {
         `Close ${tgl(last)}: indeks ${e.underlying} turun <b>${Math.abs(a.chg5).toFixed(2).replace(".", ",")}%</b> dalam 5 hari (syarat ≤ −${R.dip}%).\n\n` +
         `<b>Rencana:</b>\n• Beli ${e.key} di <b>open ${tgl(next)}</b> (${wib(open)} WIB)\n` +
         `• Close terakhir ${usd(ref)} → modal simulasi ${usd(modal)} ≈ <b>${sh} lembar</b>\n` + exitLine +
-        `• Tahan maks <b>${R.hold} hari bursa</b> (hari beli = hari ke-1), jual di close hari terakhir kalau belum kena` +
+        `• Tahan maks <b>${R.hold} hari bursa</b> (hari beli = hari ke-1), jual di close hari terakhir kalau belum kena\n` +
+        `• Beli pakai order market / MOO. Setelah terisi, hitung TP/SL dari harga belimu di tab ETF 3x → <b>Kalkulator order</b>` +
         (late ? `\n\n⚠️ Pesan ini terlambat — bursa sudah buka ${wib(open)} WIB. Simulasi tetap beli di harga open.` : "") + FOOT
     });
   }
@@ -101,7 +111,8 @@ export function lev3xEvents(e, a, now = new Date()) {
       text: `✅ ${head} — <b>POSISI DIBUKA</b> (simulasi)\n` +
         `Beli ${o.sh} lembar @ ${usd(o.ep)} pada open ${tgl(o.ed)} · close hari ini ${usd(o.last)} (${pct(o.pct)})\n\n` +
         (o.tp ? `<b>Pasang order di IBKR (GTC):</b>\n• Jual limit TP: <b>${usd(o.tp)}</b>\n• Jual stop SL: <b>${usd(o.sl)}</b>\n` : `Aturan ini tanpa TP/SL.\n`) +
-        `• Hari terakhir (ke-${o.hold}): ±<b>${tgl(lastDay)}</b> — kalau belum kena, jual sebelum bursa tutup` + FOOT
+        `• Hari terakhir (ke-${o.hold}): <b>${tgl(lastDay)}</b> — kalau belum kena, jual sebelum bursa tutup\n` +
+        `Harga belimu beda? Hitung ulang di tab ETF 3x → <b>Kalkulator order</b>.` + FOOT
     });
   }
 
