@@ -11,10 +11,10 @@
 // PENTING: skor makro ini INFORMASI saja, belum ikut composite score / aturan entry.
 // Bobotnya heuristik; baru boleh dipakai sebagai filter setelah diuji di backtest.
 
-const FRED_URL = id => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${isoDaysAgo(800)}`;
+const FRED_URL = (id, start) => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}`;
 const FRED_KEY = (process.env.FRED_API_KEY || "").trim();
-const FRED_API_URL = id => `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(id)}` +
-  `&observation_start=${isoDaysAgo(800)}&file_type=json&api_key=${encodeURIComponent(FRED_KEY)}`;
+const FRED_API_URL = (id, start) => `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(id)}` +
+  `&observation_start=${start}&file_type=json&api_key=${encodeURIComponent(FRED_KEY)}`;
 const YAHOO_URL = s => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=3mo&interval=1d`;
 
 function isoDaysAgo(n) {
@@ -38,10 +38,11 @@ async function fetchText(url, tries = 3) {
 }
 
 // → [{ date: 'YYYY-MM-DD', value: number }] urut lama → baru, nilai kosong/"." dibuang
-export async function fetchFred(id) {
+// start = tanggal awal data (default ±800 hari; cycle.js butuh sejak 1970)
+export async function fetchFred(id, start = isoDaysAgo(800)) {
   if (FRED_KEY) {
     try {
-      const json = JSON.parse(await fetchText(FRED_API_URL(id)));
+      const json = JSON.parse(await fetchText(FRED_API_URL(id, start)));
       const out = [];
       for (const o of json.observations || []) {
         const v = parseFloat(o.value);
@@ -54,7 +55,7 @@ export async function fetchFred(id) {
       console.warn(`FRED API ${id} gagal (${err.name === "TimeoutError" ? "timeout" : err.message}), coba CSV publik`);
     }
   }
-  const text = await fetchText(FRED_URL(id));
+  const text = await fetchText(FRED_URL(id, start));
   const rows = text.trim().split(/\r?\n/).slice(1);
   const out = [];
   for (const line of rows) {

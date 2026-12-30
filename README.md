@@ -20,6 +20,7 @@ scripts/backtest.js             backtest mingguan dari hasil scan yang tersimpan
 scripts/historyTest.js          uji historis ~4 tahun untuk komponen berbasis harga (/backtest/history)
 scripts/actionSim.js            tab Action: simulasi modal 1000 USD, versi live (/action/live) & mundur 4 tahun (/action/history)
 scripts/etfScan.js              tab ETF: harga + dividen 10 tahun VTI/VEA/VWO/VT/JEPQ/CSPX/VUAA/VOO (/etf/latest)
+(tab Siklus)                    jam siklus ekonomi AS: dibaca dari data/macro.json repo Radar-IDX-Hasira, dihitung scripts/lib/cycle.js di sana
 scripts/lib/paperSim.js         mesin simulasi modal (TP/SL/hold, biaya, compounding, 4 varian strategi)
 scripts/lib/priceHistory.js     histori harga + rekonstruksi faktor per tanggal (dipakai historyTest & actionSim)
 scripts/package.json            dependency (firebase-admin)

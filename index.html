@@ -364,6 +364,7 @@ a.stock-row-ticker:hover { color: var(--accent); text-decoration: underline; }
 .app-tab.active { border-color: var(--accent); color: var(--accent); }
 .app-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tab-pane { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 520px) { .app-tabs { gap: 5px; } .app-tab { flex: 1 1 auto; padding: 10px 4px; white-space: nowrap; } }
 
 /* ---------- tab Action ---------- */
 .act-controls { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
@@ -508,6 +509,43 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
 }
 .inline-form { display: flex; gap: 8px; }
 
+/* ---------- tab Siklus (jam siklus ekonomi AS) ---------- */
+:root { --cy-g: #34D399; --cy-o: #FBBF24; --cy-r: #60A5FA; --cy-s: #F472B6; }
+:root[data-theme="light"] { --cy-g: #12803F; --cy-o: #A35A00; --cy-r: #1D5FBF; --cy-s: #B02A6B; }
+.cy-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin-top: 12px; padding: 9px 12px; background: var(--panel-alt); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-family: var(--font-sans); font-size: 12.5px; text-align: left; cursor: pointer; }
+.cy-line:hover { border-color: var(--accent); }
+.cy-line:focus-visible, .cy-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cy-badge { font-family: var(--font-mono); font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; border: 1px solid currentColor; white-space: nowrap; }
+.cy-lead { font-size: 15px; font-weight: 600; line-height: 1.45; margin-bottom: 2px; }
+.cy-sub { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+.cy-map { width: 100%; max-width: 460px; height: auto; display: block; margin: 10px auto 4px; }
+.cy-map text { font-family: var(--font-sans); fill: var(--text-primary); }
+.cy-map .sub { fill: var(--text-secondary); font-size: 12px; }
+.cy-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.cy-btn { background: transparent; border: 1px solid var(--border); color: var(--text-secondary); font-family: var(--font-sans); font-size: 13px; padding: 9px 8px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.cy-btn i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.cy-btn.active { border-color: var(--accent); color: var(--text-primary); }
+.cy-explain { padding: 10px 12px; background: var(--panel-alt); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; line-height: 1.55; min-height: 86px; }
+.cy-seg { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; margin: 6px 0 4px; }
+.cy-seg i { height: 8px; border-radius: 2px; background: var(--border); }
+.cy-seg i.on { background: var(--accent); }
+.cy-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; }
+.cy-row b { font-weight: 600; }
+.cy-block { padding: 12px 0; border-top: 1px solid var(--border); }
+.cy-block:first-child { border-top: none; padding-top: 0; }
+.cy-read { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.cy-read td { padding: 4px 0; color: var(--text-secondary); }
+.cy-read td + td { text-align: right; font-family: var(--font-mono); white-space: nowrap; padding-left: 8px; }
+.cy-read td b { color: var(--text-primary); font-weight: 500; }
+.cy-watch { font-size: 12.5px; line-height: 1.5; padding: 9px 11px; border-radius: 6px; border: 1px solid var(--watch); background: var(--panel-alt); }
+.cy-strip { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; margin: 6px 0 3px; }
+.cy-strip i { height: 16px; border-radius: 2px; }
+.cy-strip-lbl { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+#cySector td, #cyHist td { font-size: 12.5px; padding: 7px 4px; }
+#cySector th, #cyHist th { padding-left: 4px; padding-right: 4px; }
+#cySector td + td, #cySector th + th, #cyHist td + td, #cyHist th + th { text-align: right; }
+#cyHist .now { background: var(--panel-alt); font-weight: 700; }
+
 /* ============================================================================
    LAYAR LEBAR (laptop/desktop ≥1100px): tiap tab jadi dashboard 1 layar,
    panel disusun per kolom & scroll sendiri-sendiri. HP tetap memanjang.
@@ -547,6 +585,13 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
     grid-template-areas: "l3sig l3main l3trades" "l3rules l3main l3trades";
   }
   .a-l3sig { grid-area: l3sig; } .a-l3main { grid-area: l3main; } .a-l3trades { grid-area: l3trades; } .a-l3rules { grid-area: l3rules; }
+  #paneCycle {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-areas: "cymap cyinfo cysector" "cymap cyinfo cyhist";
+  }
+  .cy-map { max-width: 370px; }
+  .a-cymap { grid-area: cymap; } .a-cyinfo { grid-area: cyinfo; } .a-cysector { grid-area: cysector; } .a-cyhist { grid-area: cyhist; }
   .a-etflist { grid-area: etflist; } .a-mix { grid-area: mix; } .a-sum { grid-area: sum; } .a-opt { grid-area: opt; }
   .act-stats { grid-template-columns: repeat(3, 1fr); }
 }
@@ -610,6 +655,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
     <button class="app-tab" data-pane="paneAction" role="tab">Action</button>
     <button class="app-tab" data-pane="paneEtf" role="tab">ETF</button>
     <button class="app-tab" data-pane="paneLev" role="tab">ETF 3x</button>
+    <button class="app-tab" data-pane="paneCycle" role="tab">Siklus</button>
   </nav>
 
   <div class="tab-pane" id="paneRadar">
@@ -640,6 +686,7 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
       <ul class="macro-reasons" id="macroReasons"></ul>
       <div class="macro-foot" id="macroFoot"></div>
     </div>
+    <button class="cy-line" id="cyLine" type="button" hidden></button>
   </section>
 
   <!-- LAYER 2: SECTOR ROTATION -->
@@ -879,6 +926,43 @@ footer { text-align: center; color: var(--text-muted); font-size: 12px; font-fam
 
   </div><!-- /paneLev -->
 
+  <!-- ================= TAB SIKLUS ================= -->
+  <div class="tab-pane" id="paneCycle" hidden>
+
+    <section class="panel a-cymap">
+      <div class="panel-head">
+        <span class="panel-title">Jam siklus ekonomi AS</span>
+        <span class="panel-weight" id="cyMeta">memuat...</span>
+      </div>
+      <div id="cyMap"><div class="watchlist-empty">memuat data siklus...</div></div>
+    </section>
+
+    <section class="panel a-cyinfo">
+      <div class="panel-head">
+        <span class="panel-title">Kenapa fase ini?</span>
+        <span class="panel-weight" id="cyConf"></span>
+      </div>
+      <div id="cyInfo"></div>
+    </section>
+
+    <section class="panel a-cysector">
+      <div class="panel-head">
+        <span class="panel-title">Sektor di fase ini</span>
+        <span class="panel-weight">vs SPY</span>
+      </div>
+      <div id="cySector"></div>
+    </section>
+
+    <section class="panel a-cyhist">
+      <div class="panel-head">
+        <span class="panel-title">Seberapa bisa dipercaya?</span>
+        <span class="panel-weight">uji 2002–2026</span>
+      </div>
+      <div id="cyHist"></div>
+    </section>
+
+  </div><!-- /paneCycle -->
+
 </main>
 
 <!-- MODAL: tambah/edit watchlist -->
@@ -1008,6 +1092,7 @@ auth.onAuthStateChanged(user => {
     loadAction(); // terpisah, biar tab Action tetap tampil walau panel lain gagal load
     loadEtf();
     loadLev();
+    loadCycle();
   } else if (user) {
     // login berhasil tapi email bukan pemilik - tolak & keluarkan
     auth.signOut();
@@ -2367,6 +2452,8 @@ async function loadDashboard() {
         tr.innerHTML = `<td>${s.sector ?? "-"}</td><td>${s.etf ?? "-"}</td><td>${s.rs1m ?? "-"}</td><td>#${s.rank ?? "-"}</td>`;
         tbody.appendChild(tr);
       });
+      cyState.sectors = sectorSnap.docs.map(d => d.data()); // dipakai ulang di tab Siklus, tanpa baca tambahan
+      renderCycleSectors();
     }
 
     const stocksCol = db.collection("stockScores").doc(date).collection("stocks");
@@ -2495,6 +2582,169 @@ function renderMacroBox(m) {
     `Sumber: ${m.source || "FRED"} · Fed Funds ${fmt(m.fedFunds)}% · perubahan HY & US10Y = ±20 hari bursa. Pasca-inversi = kurva baru keluar dari terbalik. Informasi saja, belum ikut market score.` +
     ((m.errors || []).length ? ` Sebagian data gagal: ${m.errors.length} seri.` : "");
 }
+
+// ---------- Tab Siklus: jam siklus ekonomi AS ----------
+// Dihitung 1x/hari oleh workflow "Update makro global" di repo Radar-IDX-Hasira
+// (scripts/lib/cycle.js) dan disimpan di data/macro.json → 0 kuota Firestore di sini.
+// INFORMASI saja: tidak ikut composite score, market score, atau aturan entry mana pun.
+const CYCLE_URLS = [
+  "https://indra23hasira.github.io/Radar-IDX-Hasira/data/macro.json",
+  "https://raw.githubusercontent.com/Indra23Hasira/Radar-IDX-Hasira/main/data/macro.json", // cadangan
+];
+const CY = {
+  goldilocks:  { name: "Goldilocks",  asset: "saham",     c: "var(--cy-g)", lead: "Ekonomi tumbuh, kenaikan harga melambat.", text: "Biasanya fase paling nyaman buat saham: laba perusahaan naik dan bank sentral tidak perlu mengerem." },
+  overheating: { name: "Overheating", asset: "komoditas", c: "var(--cy-o)", lead: "Ekonomi masih tumbuh, tapi harga-harga ikut naik.", text: "Komoditas dan energi biasanya kuat. Bank sentral cenderung menaikkan bunga, jadi saham mahal mulai tertekan." },
+  recession:   { name: "Recession",   asset: "obligasi",  c: "var(--cy-r)", lead: "Ekonomi melemah, kenaikan harga juga melambat.", text: "Obligasi pemerintah biasanya dicari dan bunga cenderung diturunkan. Artinya melambat, belum tentu resesi resmi." },
+  stagflation: { name: "Stagflation", asset: "emas",      c: "var(--cy-s)", lead: "Ekonomi melemah, tapi harga-harga tetap naik.", text: "Fase paling berat buat saham: laba tertekan, bank sentral sulit menurunkan bunga. Emas biasanya lebih tahan." },
+};
+// Uji 30 Des 2026 dengan definisi fase yang sama, fase baru dipakai 2 bulan kemudian (telat rilis data).
+// Sektor: rata-rata selisih return vs SPY, %/tahun, Jan 1999–Nov 2026. XLRE & XLC terlalu baru.
+const CY_SECTOR = {
+  XLK: { goldilocks: 1.9, overheating: 1.6, recession: 5.5, stagflation: 1.4 },
+  XLY: { goldilocks: -3.2, overheating: 1.4, recession: 7.1, stagflation: 0.0 },
+  XLI: { goldilocks: 1.8, overheating: 0.8, recession: 2.1, stagflation: -0.5 },
+  XLF: { goldilocks: -1.9, overheating: 4.5, recession: 0.2, stagflation: -7.5 },
+  XLB: { goldilocks: -0.2, overheating: -5.5, recession: 4.2, stagflation: 2.9 },
+  XLE: { goldilocks: 6.9, overheating: 11.1, recession: -8.9, stagflation: 4.0 },
+  XLP: { goldilocks: -5.8, overheating: -2.4, recession: -4.4, stagflation: 5.9 },
+  XLV: { goldilocks: -1.9, overheating: 2.9, recession: -7.2, stagflation: 8.7 },
+  XLU: { goldilocks: -9.2, overheating: -2.3, recession: -1.7, stagflation: 9.5 },
+};
+// Return aset %/tahun per fase, Agu 2002–Nov 2026, juga setelah data rilis.
+const CY_ASSET = [
+  ["Saham AS", { goldilocks: 13.5, overheating: 15.3, recession: 21.0, stagflation: -6.7 }],
+  ["Komoditas", { goldilocks: 16.2, overheating: 7.7, recession: 13.3, stagflation: -26.2 }],
+  ["Obligasi", { goldilocks: 3.3, overheating: 1.4, recession: 3.0, stagflation: 5.3 }],
+  ["Emas", { goldilocks: 11.3, overheating: 4.0, recession: 20.2, stagflation: 6.4 }],
+];
+const cyState = { data: null, sectors: null, pick: null };
+const cyNum = (v, dp = 1, sign = false) => (v == null || !isFinite(v) ? "–" : (sign && v > 0 ? "+" : "") + Number(v).toFixed(dp).replace("-", "−").replace(".", ","));
+const cyMonth = (m, long = false) => new Date(m + "-15T00:00:00").toLocaleDateString("id-ID", { month: long ? "long" : "short", year: long ? "numeric" : "2-digit" });
+
+async function loadCycle() {
+  let err = null;
+  for (const url of CYCLE_URLS) {
+    try {
+      const res = await fetch(`${url}?v=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const c = (await res.json()).cycle;
+      if (!c || !CY[c.phase]) throw new Error("belum ada data siklus");
+      cyState.data = c;
+      cyState.pick = c.phase;
+      renderCycle();
+      return;
+    } catch (e) { err = e; }
+  }
+  console.warn("Data siklus gagal dimuat:", err);
+  document.getElementById("cyMeta").textContent = "gagal dimuat";
+  document.getElementById("cyMap").innerHTML = `<div class="watchlist-empty">Data siklus belum bisa dimuat. Coba buka ulang halaman ini nanti.</div>`;
+}
+
+function cycleMapSVG(c) {
+  const t = c.trail.slice(-6);
+  const lim = Math.max(1.2, 1.25 * Math.max(...t.map(p => Math.max(Math.abs(p.g), Math.abs(p.i)))));
+  const X = v => 170 + (v / lim) * 150, Y = v => 130 - (v / lim) * 105;
+  const pts = t.map(p => [X(p.i), Y(p.g)]);
+  const [nx, ny] = pts[pts.length - 1], [fx, fy] = pts[0];
+  const quad = (k, x, y) => `<rect x="${x}" y="${y}" width="166" height="126" style="fill:${CY[k].c}" fill-opacity="${k === c.phase ? 0.26 : 0.09}"/>`;
+  const lbl = (k, x, y, a) => `<text x="${x}" y="${y}" text-anchor="${a}" font-size="14" font-weight="600">${CY[k].name}</text><text class="sub" x="${x}" y="${y + 16}" text-anchor="${a}">${CY[k].asset}</text>`;
+  const clampX = v => Math.max(34, Math.min(306, v));
+  // label di atas titik, kecuali mepet nama fase; label bulan awal mengalah kalau berdekatan
+  const nowUp = ny > 78, near = Math.abs(clampX(fx) - clampX(nx)) < 62 && Math.abs(fy - ny) < 26;
+  const nowY = nowUp ? ny - 14 : ny + 24, firstY = near === nowUp && near ? fy + 20 : fy - 10;
+  return `<svg class="cy-map" viewBox="0 0 340 280" role="img" aria-label="Peta empat fase. Posisi ${cyMonth(c.month, true)} ada di ${CY[c.dot].name}. Pertumbuhan ${c.growth.up} dari 6 ukuran naik, inflasi ${c.inflation.up} dari 6 ukuran naik.">
+    ${quad("goldilocks", 4, 4)}${quad("overheating", 170, 4)}${quad("recession", 4, 130)}${quad("stagflation", 170, 130)}
+    <line x1="4" y1="130" x2="336" y2="130" style="stroke:var(--text-muted)"/><line x1="170" y1="4" x2="170" y2="256" style="stroke:var(--text-muted)"/>
+    ${lbl("goldilocks", 12, 23, "start")}${lbl("overheating", 328, 23, "end")}${lbl("recession", 12, 232, "start")}${lbl("stagflation", 328, 232, "end")}
+    <text class="sub" x="4" y="274">← inflasi turun</text><text class="sub" x="336" y="274" text-anchor="end">inflasi naik →</text>
+    <polyline points="${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}" fill="none" style="stroke:var(--text-secondary)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${pts.slice(0, -1).map((p, k) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" style="fill:var(--text-secondary)"><title>${cyMonth(t[k].m)}: ${CY[t[k].phase].name}</title></circle>`).join("")}
+    <circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="8" style="fill:var(--accent);stroke:var(--panel)" stroke-width="2"/>
+    <text class="sub" x="${clampX(fx).toFixed(1)}" y="${firstY.toFixed(1)}" text-anchor="middle">${cyMonth(t[0].m)}</text>
+    <text x="${clampX(nx).toFixed(1)}" y="${nowY.toFixed(1)}" text-anchor="middle" font-size="13" font-weight="600">sekarang</text>
+  </svg>`;
+}
+
+const cyWord = pos => `${pos > 0 ? "naik" : "turun"}${Math.abs(pos) < 0.5 ? " tipis" : Math.abs(pos) >= 1.5 ? (pos > 0 ? " kuat" : " tajam") : ""}`;
+
+function renderCycleExplain() {
+  const k = cyState.pick, p = CY[k];
+  document.querySelectorAll(".cy-btn").forEach(b => { const on = b.dataset.phase === k; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });
+  document.getElementById("cyExplain").innerHTML = `<b>${p.name}.</b> ${p.lead} ${p.text}`;
+}
+
+function renderCycle() {
+  const c = cyState.data;
+  if (!c) return;
+  const p = CY[c.phase], shift = c.confidence === "peralihan";
+  const now = new Date(), [y, m] = c.month.split("-").map(Number);
+  const age = (now.getFullYear() - y) * 12 + (now.getMonth() + 1 - m);
+
+  // baris ringkas di tab Radar
+  const line = document.getElementById("cyLine");
+  line.hidden = false;
+  line.innerHTML = `<span>Siklus ekonomi AS: <b style="color:${p.c}">${p.name}</b> · ${shift ? "fase peralihan" : `${c.agree}/${c.total} sepakat`}</span><span aria-hidden="true">›</span>`;
+
+  document.getElementById("cyMeta").textContent = `data s/d ${cyMonth(c.month)}`;
+  document.getElementById("cyMap").innerHTML = `
+    <div class="cy-row" style="align-items:flex-start"><div><div class="cy-lead">${p.lead}</div>
+      <div class="cy-sub">${shift ? "Fase peralihan: arahnya belum jelas, jangan dijadikan pegangan dulu." : `Di fase ini sejak ${cyMonth(c.since, true)}.`}</div></div>
+      <span class="cy-badge" style="color:${p.c}">${p.name}</span></div>
+    ${cycleMapSVG(c)}
+    <div class="cy-sub" style="text-align:center">Garis = perjalanan 6 bulan terakhir. Makin ke atas, pertumbuhan makin membaik.</div>
+    <div class="cy-block" style="margin-top:12px"><div class="cy-row"><b>24 bulan terakhir</b><span class="cy-sub">pudar = peralihan</span></div>
+      <div class="cy-strip" role="img" aria-label="Fase 24 bulan terakhir: ${c.trail.map(t => `${cyMonth(t.m)} ${CY[t.phase].name}`).join(", ")}">${c.trail.map(t => `<i style="background:${CY[t.phase].c};opacity:${t.agree >= 7 ? 1 : 0.35}" title="${cyMonth(t.m)}: ${CY[t.phase].name} (${t.agree}/12)"></i>`).join("")}</div>
+      <div class="cy-strip-lbl"><span>${cyMonth(c.trail[0].m)}</span><span>${cyMonth(c.month)}</span></div></div>
+    <div class="cy-block"><b style="font-size:13px">Arti tiap fase</b>
+      <div class="cy-btns">${Object.entries(CY).map(([k, v]) => `<button class="cy-btn" type="button" data-phase="${k}"><i style="background:${v.c}"></i>${v.name}</button>`).join("")}</div>
+      <div class="cy-explain" id="cyExplain" aria-live="polite"></div></div>`;
+  document.querySelectorAll(".cy-btn").forEach(b => b.addEventListener("click", () => { cyState.pick = b.dataset.phase; renderCycleExplain(); }));
+  renderCycleExplain();
+
+  const conf = { tinggi: "Keyakinan tinggi", sedang: "Keyakinan sedang", peralihan: "Fase peralihan" }[c.confidence] || "";
+  document.getElementById("cyConf").textContent = conf.toLowerCase();
+  const R = c.readings;
+  const row = (label, r, unit = "%") => `<tr><td>${label}</td><td><b>${cyNum(r.now, 2, true)}${unit}</b></td><td>${cyNum(r.ago6, 2, true)}${unit}</td></tr>`;
+  const head = `<tr><td></td><td>sekarang</td><td>6 bln lalu</td></tr>`;
+  const n = CY[c.next.phase];
+  const flip = c.next.flip === "growth" ? `pertumbuhan berbalik ${c.growth.pos > 0 ? "turun" : "naik"}` : `inflasi berbalik ${c.inflation.pos > 0 ? "turun" : "naik"}`;
+  document.getElementById("cyInfo").innerHTML = `
+    <div class="cy-block"><div class="cy-row"><b>${conf}</b><span class="cy-sub">${c.agree} dari ${c.total} cara hitung sepakat</span></div>
+      <div class="cy-seg" aria-hidden="true">${Array.from({ length: c.total }, (_, k) => `<i class="${k < c.agree ? "on" : ""}"></i>`).join("")}</div>
+      <div class="cy-sub">Suara: ${Object.entries(c.votes).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${CY[k].name} ${v}`).join(", ")}. Enam atau kurang = fase peralihan.</div></div>
+    <div class="cy-block"><div class="cy-row"><b>Pertumbuhan ${cyWord(c.growth.pos)}</b><span class="cy-sub">${c.growth.up} dari 6 ukuran naik</span></div>
+      <table class="cy-read">${head}${row("Produksi industri (setahun)", R.indpro)}${row("Lapangan kerja (setahun)", R.payems)}${row("Pendapatan riil (setahun)", R.income)}${row("Indeks aktivitas CFNAI (0 = normal)", R.cfnai3, "")}</table></div>
+    <div class="cy-block"><div class="cy-row"><b>Inflasi ${cyWord(c.inflation.pos)}</b><span class="cy-sub">${c.inflation.up} dari 6 ukuran naik</span></div>
+      <table class="cy-read">${head}${row("Inflasi umum (setahun)", R.cpi)}${row("Inflasi inti (setahun)", R.core)}</table></div>
+    <div class="cy-block"><div class="cy-watch">${c.dot !== c.phase ? `<b>Belum kompak:</b> suara terbanyak ${p.name}, tapi posisi rata-ratanya masih di ${CY[c.dot].name}. Tunggu sampai keduanya sama.` : `<b>Waspadai:</b> kalau ${flip}, fase pindah ke <b>${n.name}</b> (${n.asset}).${c.next.phase === "stagflation" ? " Di uji 2002–2026, itu fase terlemah buat saham AS." : ""}`}</div></div>
+    <div class="cy-sub">Arah dibandingkan 3, 6, dan 12 bulan lalu. Sumber ${c.source}, bulan terakhir yang datanya lengkap: ${cyMonth(c.month, true)}.${age > 3 ? ` <span style="color:var(--watch)">Data sudah ${age} bulan, kemungkinan rilisnya tertunda.</span>` : ""} Informasi saja, tidak mengubah skor.</div>`;
+
+  renderCycleSectors();
+  document.getElementById("cyHist").innerHTML = `
+    <div class="cy-sub" style="margin-bottom:6px">Return per tahun kalau baru bertindak setelah datanya rilis. Kolom berwarna = fase sekarang.</div>
+    <table class="data-table"><thead><tr><th>Aset</th>${Object.entries(CY).map(([k, v]) => `<th title="${v.name}" style="color:${v.c}">${v.name.slice(0, 5)}.</th>`).join("")}</tr></thead>
+      <tbody>${CY_ASSET.map(([name, r]) => `<tr><td>${name}</td>${Object.keys(CY).map(k => `<td class="${k === c.phase ? "now" : ""}">${cyNum(r[k])}%</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <div class="cy-block" style="margin-top:8px"><div class="cy-sub"><b style="color:var(--text-primary)">Jangan pindah aset cuma karena fase.</b> Pindah aset mengikuti peta: 5,9% per tahun. Pegang saham AS terus: 11,0% (Agu 2002–Nov 2026). Data ekonomi rilis telat, jadi saat fasenya kelihatan, pasar biasanya sudah bergerak.</div></div>
+    <div class="cy-sub">Yang paling menonjol: saham AS lemah saat Stagflation. Tapi sebelum 2008 polanya kebalikan, jadi pakai sebagai konteks saja.</div>`;
+}
+
+function renderCycleSectors() {
+  const c = cyState.data, el = document.getElementById("cySector");
+  if (!c) return;
+  const live = cyState.sectors || Object.keys(CY_SECTOR).map(etf => ({ etf, sector: etf }));
+  const rows = live.map(s => ({ ...s, hist: CY_SECTOR[s.etf]?.[c.phase] ?? null }))
+    .sort((a, b) => (b.hist ?? -99) - (a.hist ?? -99));
+  const mid = (live.length + 1) / 2;
+  // cocok = pola masa lalu & kekuatan 1 bulan terakhir sama arah
+  const match = r => (r.hist == null || r.rank == null || r.rank === mid || Math.abs(r.hist) < 1 ? null : (r.hist > 0) === (r.rank < mid));
+  const judged = rows.map(match).filter(v => v != null), ok = judged.filter(Boolean).length;
+  el.innerHTML = `
+    <div class="cy-sub" style="margin-bottom:6px">${judged.length ? `<b style="color:var(--text-primary)">${ok} dari ${judged.length} sektor</b> sekarang bergerak searah pola ${CY[c.phase].name}.` : "Peringkat sektor terbaru belum dimuat."}</div>
+    <table class="data-table"><thead><tr><th>Sektor</th><th>Pola fase ini</th><th>Rank 1 bln</th><th>Cocok</th></tr></thead><tbody>
+    ${rows.map(r => { const k = match(r); return `<tr><td>${r.sector} <span style="color:var(--text-muted)">${r.sector === r.etf ? "" : r.etf}</span></td><td style="color:${r.hist == null ? "var(--text-muted)" : r.hist >= 0 ? "var(--up)" : "var(--down)"}">${r.hist == null ? "baru" : cyNum(r.hist, 1, true) + "%"}</td><td>${r.rank ? "#" + r.rank : "–"}</td><td>${k == null ? "–" : k ? `<span style="color:var(--up)">ya</span>` : `<span style="color:var(--text-muted)">tidak</span>`}</td></tr>`; }).join("")}</tbody></table>
+    <div class="cy-sub" style="margin-top:8px">Pola = rata-rata selisih dengan SPY per tahun di fase ini (1999–2026). Buktinya lemah, jangan jadi alasan tunggal. "baru" = ETF-nya terlalu muda untuk diuji.</div>`;
+}
+document.getElementById("cyLine").addEventListener("click", () => { showPane("paneCycle"); window.scrollTo(0, 0); });
 
 // ---------- Monte Carlo (lihat scripts/lib/monteCarlo.js — salinan identik) ----------
 // Server (actionSim.js) menghitung dari SEMUA trade dan menyimpannya di variants[key].mc.
